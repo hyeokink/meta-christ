@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CATHEDRAL_BOUNDS, createCathedral } from './cathedral.js';
-import { createAvatar } from './avatar.js?v=4';
+import { createAvatar } from './avatar.js?v=5';
 
 // 1. 씬, 카메라, 렌더러
 const scene = new THREE.Scene();
@@ -52,12 +52,13 @@ const { group: kidAvatar, parts } = createAvatar();
 const { headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot } = parts;
 
 const startAvatarPos = new THREE.Vector3(0, 0, 16);
+const AVATAR_PIVOT_Y = 1.05;
 kidAvatar.position.copy(startAvatarPos);
 scene.add(kidAvatar);
 
 let prevAvatarPos = kidAvatar.position.clone();
-camera.position.set(kidAvatar.position.x, 2.2, kidAvatar.position.z + 5.2);
-controls.target.set(kidAvatar.position.x, 2.1, kidAvatar.position.z - 5.0);
+camera.position.set(kidAvatar.position.x, 2.2, kidAvatar.position.z + 4.2);
+controls.target.set(kidAvatar.position.x, AVATAR_PIVOT_Y, kidAvatar.position.z);
 controls.update();
 
 window.resetAvatarPos = function () {
@@ -69,6 +70,7 @@ window.resetAvatarPos = function () {
   camera.position.z += deltaZ;
   controls.target.x += deltaX;
   controls.target.z += deltaZ;
+  controls.target.y = AVATAR_PIVOT_Y;
   prevAvatarPos.copy(kidAvatar.position);
   controls.update();
 };
@@ -369,6 +371,7 @@ function animate() {
   camera.position.z += frameDeltaZ;
   controls.target.x += frameDeltaX;
   controls.target.z += frameDeltaZ;
+  controls.target.y = AVATAR_PIVOT_Y + kidAvatar.position.y;
   prevAvatarPos.copy(kidAvatar.position);
 
   controls.update();

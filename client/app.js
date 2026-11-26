@@ -6,7 +6,7 @@ import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleShelves } from './candles.js';
 import { createUI } from './ui.js';
-import { SCARF_COLORS, HAIR_COLORS, makeLabel } from './avatarLite.js';
+import { SCARF_COLORS, HAIR_COLORS, makeLabel, setBubble } from './avatarLite.js';
 import { BOUNDS, STATE } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk } from './pose.js';
 
@@ -65,6 +65,9 @@ scene.add(kidAvatar);
 
 // 내 머리 위 이름표 (누르면 이름·스카프 창이 열림)
 let selfLabel = null;
+let bubbleText = '';
+let bubbleUntil = 0; // 말풍선을 보이는 시각(ms)
+let bubbleShown = '';
 const SELF_LABEL_Y = 1.78;
 function setSelfLabel(name) {
   if (selfLabel) {
@@ -73,6 +76,7 @@ function setSelfLabel(name) {
     selfLabel.material.dispose();
   }
   selfLabel = makeLabel(name);
+  selfLabel.visible = !bubbleShown;
   kidAvatar.add(selfLabel);
 }
 
@@ -365,7 +369,12 @@ const ui = createUI({
     else {
       emote = st;
       // 인사·감사는 잠깐 하고 돌아옴, 기도는 움직이거나 다른 동작을 할 때까지 유지
-      emoteEnd = st === STATE.GREET ? performance.now() + 1900 : st === STATE.BOW ? performance.now() + 2300 : 0;
+      // 안녕: 2초간 손 흔들기 / 감사: 숙였다가 바로 일어남 / 둘 다 이름표 자리에 말풍선을 2초 보임
+      const now = performance.now();
+      emoteEnd = st === STATE.GREET ? now + 2000 : st === STATE.BOW ? now + 800 : 0;
+      if (st === STATE.GREET) { bubbleText = '안녕'; bubbleUntil = now + 2000; }
+      else if (st === STATE.BOW) { bubbleText = '감사합니다'; bubbleUntil = now + 2000; }
+      else bubbleUntil = 0;
     }
     ui.setEmoteActive(emote);
   },
@@ -513,6 +522,7 @@ function animate() {
     kidAvatar.rotation.y = Math.atan2(moveDir.x, moveDir.z);
 
     if (emote) { emote = 0; ui.setEmoteActive(0); }
+    bubbleUntil = 0;
     resetPose(poseState);
     walkCycle += dt * 13.5;
     kidAvatar.position.y = applyWalk(parts, walkCycle);
@@ -532,6 +542,14 @@ function animate() {
     headGroup.rotation.z *= 0.82;
     kidAvatar.position.y = yOff; // 서 있을 때는 바닥에 딱 붙어 있음 (둥실거림 없음)
   }
+  const wantBubble = performance.now() < bubbleUntil ? bubbleText : '';
+  if (wantBubble !== bubbleShown) {
+    bubbleShown = wantBubble;
+    setBubble(kidAvatar, wantBubble);
+    if (selfLabel) selfLabel.visible = !wantBubble; // 말풍선이 이름표를 가림
+  }
+  const selfBubble = kidAvatar.userData.bubble;
+  if (selfBubble) selfBubble.position.y = SELF_LABEL_Y - kidAvatar.position.y;
   if (selfLabel) selfLabel.position.y = SELF_LABEL_Y - kidAvatar.position.y; // 이름표는 몸 높이 변화와 무관하게 고정
 
   netTick(dt, isMoving);

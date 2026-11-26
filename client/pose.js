@@ -6,9 +6,9 @@ import { STATE } from './shared/protocol.js';
 
 const ARM_X = 0.22; // 어깨 피벗의 기본 x (avatar.js / avatarLite.js 와 같은 값)
 
-export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0 });
+export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0, azl: 0, azr: 0, t: 0 });
 export const resetPose = (ps) => {
-  ps.sit = 0; ps.kneel = 0; ps.pray = 0; ps.greet = 0; ps.bow = 0; ps.closed = 0;
+  ps.sit = 0; ps.kneel = 0; ps.pray = 0; ps.greet = 0; ps.bow = 0; ps.closed = 0; ps.azl = 0; ps.azr = 0;
 };
 
 const ease = (cur, target, dt) => cur + (target - cur) * Math.min(1, dt * 10);
@@ -23,6 +23,7 @@ function setEyes(parts, c) {
 
 // 정지 상태에서 호출. 반환값은 몸 전체의 높이 보정(y).
 export function updatePose(parts, ps, st, dt) {
+  ps.t += dt;
   const k = Math.min(1, dt * 8);
   const to = (key, on) => { ps[key] += ((on ? 1 : 0) - ps[key]) * k; };
   to('sit', st === STATE.SIT);
@@ -32,24 +33,30 @@ export function updatePose(parts, ps, st, dt) {
   to('bow', st === STATE.BOW);
   to('closed', st === STATE.PRAY);
 
-  const hands = Math.min(1, ps.pray + ps.greet); // 두 손 모으기 (인사·기도 공통)
+  const hands = ps.pray; // 두 손 모으기 (기도)
   const legs = ps.sit * -1.3 + ps.kneel * 1.2;
-  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * -1.2 + ps.bow * -0.95;
-  const armsZ = hands * 0.33 + ps.bow * 0.04;
+  // 감사(BOW)는 팔을 상체에 붙인 채(팔 회전 없음) 허리만 숙임 → 손이 몸통 옆에 붙어 있음
+  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * -1.2;
   const armPivotX = ARM_X - hands * 0.11; // 손이 가슴 앞 가운데서 만나도록 어깨 피벗을 안쪽으로
-  const waist = ps.bow * 0.95 + ps.greet * 0.22 + ps.pray * 0.1; // 허리 숙임
-  const head = ps.pray * 0.4 + ps.greet * 0.45 + ps.bow * 0.15 + ps.kneel * 0.15; // 고개 숙임
+  const waist = ps.bow * 0.95 + ps.pray * 0.1; // 허리 숙임
+  const head = ps.pray * 0.4 + ps.bow * 0.12 + ps.kneel * 0.15; // 고개 숙임
+  // 안녕(GREET): 아바타 기준 오른손(x<0 쪽 팔)을 들어 흔들고, 몸통은 반대쪽(왼쪽)으로 살짝 기울임
+  const sideIn = ps.bow * 0.14; // 팔을 몸통 쪽으로 살짝 모음
+  ps.azl = ease(ps.azl, hands * 0.33 + sideIn - ps.greet * 2.3, dt);
+  ps.azr = ease(ps.azr, -(hands * 0.33 + sideIn), dt);
+  const wave = Math.sin(ps.t * 11) * 0.35 * ps.greet;
 
   parts.leftLegPivot.rotation.x = ease(parts.leftLegPivot.rotation.x, legs, dt);
   parts.rightLegPivot.rotation.x = ease(parts.rightLegPivot.rotation.x, legs, dt);
-  parts.leftArmPivot.rotation.x = ease(parts.leftArmPivot.rotation.x, armsX, dt);
+  parts.leftArmPivot.rotation.x = ease(parts.leftArmPivot.rotation.x, armsX + ps.greet * 0.3, dt);
   parts.rightArmPivot.rotation.x = ease(parts.rightArmPivot.rotation.x, armsX, dt);
-  parts.leftArmPivot.rotation.z = ease(parts.leftArmPivot.rotation.z, armsZ, dt);
-  parts.rightArmPivot.rotation.z = ease(parts.rightArmPivot.rotation.z, -armsZ, dt);
+  parts.leftArmPivot.rotation.z = ps.azl + wave;
+  parts.rightArmPivot.rotation.z = ps.azr;
   parts.leftArmPivot.position.x = ease(parts.leftArmPivot.position.x, -armPivotX, dt);
   parts.rightArmPivot.position.x = ease(parts.rightArmPivot.position.x, armPivotX, dt);
   parts.headGroup.rotation.x = ease(parts.headGroup.rotation.x, head, dt);
   parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);
+  parts.upper.rotation.z = ease(parts.upper.rotation.z, -0.13 * ps.greet, dt);
   setEyes(parts, ps.closed);
 
   return ps.sit * 0.06 + ps.kneel * -0.26;
@@ -71,6 +78,7 @@ export function applyWalk(parts, cycle) {
   parts.rightArmPivot.position.x += (ARM_X - parts.rightArmPivot.position.x) * 0.3;
   parts.headGroup.rotation.x *= 0.7;
   parts.upper.rotation.x *= 0.7;
+  parts.upper.rotation.z *= 0.7;
   setEyes(parts, 0);
   return -(1 - Math.cos(swing)) * WALK_DROP;
 }

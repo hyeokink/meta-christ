@@ -124,7 +124,7 @@ export function createUI(cb) {
   // ── 오른쪽 아래: 버튼 하나 → 부채꼴로 펼쳐지는 동작 (인사·감사·기도) ──
   const FAN_R = 96;
   const emoteBtns = {};
-  const fanDefs = [[STATE.GREET, '인사', 98], [STATE.BOW, '감사', 135], [STATE.PRAY, '기도', 172]];
+  const fanDefs = [[STATE.GREET, '안녕', 98], [STATE.BOW, '감사', 135], [STATE.PRAY, '기도', 172]];
   const fanItems = fanDefs.map(([st, label, deg], i) => {
     const rad = (deg * Math.PI) / 180;
     const dx = Math.round(Math.cos(rad) * FAN_R);

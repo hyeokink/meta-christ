@@ -53,6 +53,51 @@ export function makeLabel(name) {
   return s;
 }
 
+// 말풍선: 인사/감사 때 이름표 자리에 잠깐 뜸. 같은 문구는 재질(텍스처)을 모두가 공유합니다.
+const bubbleMats = new Map();
+function bubbleMat(text) {
+  let m = bubbleMats.get(text);
+  if (!m) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const x = c.getContext('2d');
+    const [l, t, r, b, rad] = [4, 6, 252, 58, 24];
+    x.beginPath();
+    x.moveTo(l + rad, t);
+    x.arcTo(r, t, r, b, rad); x.arcTo(r, b, l, b, rad); x.arcTo(l, b, l, t, rad); x.arcTo(l, t, r, t, rad);
+    x.closePath();
+    x.fillStyle = 'rgba(255,243,209,0.97)'; x.fill();
+    x.lineWidth = 3; x.strokeStyle = 'rgba(150,104,36,0.9)'; x.stroke();
+    x.font = '700 30px -apple-system, "Noto Sans KR", sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#3b281c';
+    x.fillText(text, 128, 34);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+    bubbleMats.set(text, m);
+  }
+  return m;
+}
+
+// group 머리 위에 말풍선을 보이거나(text) 숨김(''). 이름표는 호출한 쪽에서 숨겨 줍니다.
+export function setBubble(group, text) {
+  let b = group.userData.bubble;
+  if (!text) { if (b) b.visible = false; return; }
+  if (!b) {
+    b = new THREE.Sprite(bubbleMat(text));
+    b.scale.set(1.5, 0.375, 1);
+    b.position.set(0, 1.78, 0);
+    b.renderOrder = 2;
+    group.add(b);
+    group.userData.bubble = b;
+  } else if (b.userData.text !== text) {
+    b.material = bubbleMat(text);
+  }
+  b.userData.text = text;
+  b.visible = true;
+}
+
 export function createLiteAvatar(look = [0, 0], name = '') {
   const g = geos();
   const group = new THREE.Group();

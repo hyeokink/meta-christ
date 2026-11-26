@@ -1,6 +1,9 @@
 import { STATE } from './shared/protocol.js';
-import { createLiteAvatar, disposeLiteAvatar } from './avatarLite.js';
+import { createLiteAvatar, disposeLiteAvatar, setBubble } from './avatarLite.js';
 import { createPoseState, updatePose, applyWalk, resetPose } from './pose.js';
+
+// 동작 상태 → [말풍선 문구, 표시 초]. 동작이 끝나도 문구는 정해진 시간 동안 남음 (이동하면 사라짐)
+const BUBBLES = { [STATE.GREET]: ['안녕', 2], [STATE.BOW]: ['감사합니다', 2] };
 
 export class RemotePlayers {
   constructor(scene) {
@@ -32,6 +35,7 @@ export class RemotePlayers {
       x, z, ry, tx: x, tz: z, tr: ry, st: info.st || 0,
       aoiHidden: false, capHidden: false, pose: createPoseState(),
       cycle: Math.random() * 6, dist: 0,
+      prevSt: info.st || 0, bubbleText: '', bubbleUntil: 0, bubbleShown: '',
     };
     this.map.set(p.id, p);
     this._vis(p);
@@ -50,6 +54,7 @@ export class RemotePlayers {
     this.scene.add(av.group);
     p.av = av;
     p.name = info.name;
+    p.bubbleShown = ''; // 새 아바타에는 말풍선이 없으니 다음 프레임에 다시 붙임
     this._vis(p);
   }
 
@@ -117,6 +122,19 @@ export class RemotePlayers {
       p.ry += da * k;
 
       const moving = p.st === STATE.WALK || d > 0.05;
+
+      if (p.st !== p.prevSt) {
+        p.prevSt = p.st;
+        const b = BUBBLES[p.st];
+        if (b) { p.bubbleText = b[0]; p.bubbleUntil = time + b[1]; }
+      }
+      if (p.st === STATE.WALK) p.bubbleUntil = 0;
+      const want = time < p.bubbleUntil ? p.bubbleText : '';
+      if (want !== p.bubbleShown) {
+        p.bubbleShown = want;
+        setBubble(g, want);
+        if (p.av.label) p.av.label.visible = !want && this.labelsOn && !p.capHidden && p.dist < 9;
+      }
       let y;
       if (moving) {
         p.cycle += dt * 13.5;
@@ -145,7 +163,7 @@ export class RemotePlayers {
     arr.forEach((p, i) => {
       p.capHidden = i >= this.visibleCap;
       this._vis(p);
-      if (p.av.label) p.av.label.visible = this.labelsOn && !p.capHidden && p.dist < 9;
+      if (p.av.label) p.av.label.visible = this.labelsOn && !p.capHidden && p.dist < 9 && !p.bubbleShown;
     });
   }
 }

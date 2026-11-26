@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CATHEDRAL_BOUNDS, createCathedral } from './cathedral.js';
-import { createAvatar } from './avatar.js?v=7';
+import { createAvatar } from './avatar.js?v=8';
 import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
-import { createCandleShelves } from './candles.js';
+import { createCandleStands } from './candles.js';
 import { createUI } from './ui.js';
 import { SCARF_COLORS, HAIR_COLORS, makeLabel, setBubble } from './avatarLite.js';
 import { BOUNDS, STATE } from './shared/protocol.js';
-import { createPoseState, updatePose, resetPose, applyWalk } from './pose.js';
+import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
+import { collide, groundY, SEATS } from './world.js';
 
 // 1. 씬, 카메라, 렌더러
 const scene = new THREE.Scene();
@@ -16,12 +17,7 @@ scene.background = new THREE.Color(0x14100e);
 scene.fog = new THREE.Fog(0x14100e, 50, 140);
 
 const isPortrait = window.innerHeight > window.innerWidth;
-const camera = new THREE.PerspectiveCamera(
-  isPortrait ? 68 : 56,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  280
-);
+const camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, window.innerWidth / window.innerHeight, 0.1, 280);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -52,11 +48,11 @@ scene.add(apseLight);
 });
 
 // 3. 성당 및 아바타 생성
-const { group: cathedralGroup, flames } = createCathedral();
+const { group: cathedralGroup, flames, cushions } = createCathedral();
 scene.add(cathedralGroup);
 
 const { group: kidAvatar, parts, materials } = createAvatar();
-const { headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot } = parts;
+const { headGroup } = parts;
 
 const startAvatarPos = new THREE.Vector3(0, 0, 16);
 const AVATAR_PIVOT_Y = 1.05;
@@ -81,13 +77,21 @@ function setSelfLabel(name) {
 }
 
 let prevAvatarPos = kidAvatar.position.clone();
+let gy = 0; // 지금 서 있는 바닥 높이 (단상을 오르내릴 때 부드럽게 변함)
+let prevGy = 0;
 camera.position.set(kidAvatar.position.x, 2.2, kidAvatar.position.z + 4.2);
 controls.target.set(kidAvatar.position.x, AVATAR_PIVOT_Y, kidAvatar.position.z);
 controls.update();
 
 window.resetAvatarPos = function () {
+  cancelAuto();
+  seat = null;
+  emote = 0;
   kidAvatar.position.copy(startAvatarPos);
   tapTarget = null;
+  camera.position.y -= gy;
+  gy = 0;
+  prevGy = 0;
   const deltaX = kidAvatar.position.x - prevAvatarPos.x;
   const deltaZ = kidAvatar.position.z - prevAvatarPos.z;
   camera.position.x += deltaX;
@@ -99,7 +103,7 @@ window.resetAvatarPos = function () {
   controls.update();
 };
 
-// 4. 사운드 (발소리 + 성가)
+// 4. 사운드 (발소리 · 동작 소리 · 파이프 오르간 성가)
 let audioCtx = null;
 function ensureAudioCtx() {
   if (!audioCtx) {
@@ -108,77 +112,139 @@ function ensureAudioCtx() {
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
+// 어떤 첫 터치/키 입력에서도 소리가 풀리도록 (모바일 브라우저는 사용자 입력 뒤에만 소리를 허용)
+['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, ensureAudioCtx, { passive: true }));
 
-// 걸을 때 나는 작은 '뽁' 소리 (물방울 터지듯 짧게 올라가는 음). 발마다 음높이를 살짝 달리함
-function playPopFootstep(stepIndex) {
+// 짧은 톤 하나: f0 → f1 로 미끄러지며 attack 후 감쇠
+function tone({ f0, f1 = f0, at = 0, dur = 0.1, vol = 0.05, type = 'sine' }) {
   try {
     ensureAudioCtx();
-    const now = audioCtx.currentTime;
+    const t0 = audioCtx.currentTime + at;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    const baseFreq = stepIndex % 2 === 0 ? 400 : 450;
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.1, now + 0.04);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.055, now + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
-
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t0);
+    if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur * 0.5);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.012, dur * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.09);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
   } catch (e) {}
 }
-// 어떤 첫 터치/키 입력에서도 소리가 풀리도록 (모바일 브라우저는 사용자 입력 뒤에만 소리를 허용)
-['pointerdown', 'touchend', 'keydown'].forEach((ev) =>
-  window.addEventListener(ev, ensureAudioCtx, { passive: true }));
-
-let isPlaying = false;
-let loopTimer = null;
-
-function playChordSequence() {
-  if (!isPlaying || !audioCtx) return;
-  const chords = [
-    [261.63, 329.63, 392.00],
-    [220.00, 261.63, 329.63],
-    [174.61, 220.00, 261.63],
-    [196.00, 246.94, 293.66],
-  ];
-  const now = audioCtx.currentTime;
-  chords.forEach((chord, cIdx) => {
-    const start = now + cIdx * 3.2;
-    chord.forEach((freq) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(0.035, start + 0.8);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 3.1);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(start);
-      osc.stop(start + 3.2);
-    });
-  });
-  loopTimer = setTimeout(playChordSequence, 12800);
+// 걸을 때 나는 작은 '뽁' 소리. vol: 1 = 내 발소리, 작을수록 멀리 있는 사람
+function playPopFootstep(stepIndex, vol = 1) {
+  const base = stepIndex % 2 === 0 ? 400 : 450;
+  tone({ f0: base, f1: base * 2.1, dur: 0.085, vol: 0.055 * vol });
+}
+function playGreetSound(vol = 1) { // 안녕: 밝게 올라가는 두 음
+  tone({ f0: 587, f1: 660, at: 0, dur: 0.14, vol: 0.06 * vol });
+  tone({ f0: 784, f1: 880, at: 0.12, dur: 0.22, vol: 0.06 * vol });
+}
+function playThanksSound(vol = 1) { // 감사: 부드럽게 내려가는 두 음
+  tone({ f0: 659, at: 0, dur: 0.3, vol: 0.055 * vol, type: 'triangle' });
+  tone({ f0: 523, at: 0.16, dur: 0.5, vol: 0.055 * vol, type: 'triangle' });
 }
 
-window.toggleAudio = function () {
-  const btn = document.getElementById('music-btn');
-  if (!isPlaying) {
-    ensureAudioCtx();
-    isPlaying = true;
-    btn.textContent = '성가 끄기';
-    playChordSequence();
-  } else {
-    isPlaying = false;
-    clearTimeout(loopTimer);
-    btn.textContent = '성가 켜기';
+// ── 파이프 오르간 성가: 배음이 많은 파형 + 페달 저음 + 잔향(리버브) ──
+const CHORD_SEC = 4;
+const HYMN = [
+  { bass: 65.41, chord: [261.63, 329.63, 392.0, 523.25], mel: [659.25, 783.99, 659.25, 523.25] }, // C
+  { bass: 55.0, chord: [261.63, 329.63, 440.0, 523.25], mel: [659.25, 880.0, 659.25, 523.25] }, // Am
+  { bass: 87.31, chord: [261.63, 349.23, 440.0, 523.25], mel: [698.46, 880.0, 698.46, 523.25] }, // F
+  { bass: 98.0, chord: [246.94, 293.66, 392.0, 493.88], mel: [587.33, 783.99, 587.33, 493.88] }, // G
+  { bass: 65.41, chord: [261.63, 329.63, 392.0, 523.25], mel: [659.25, 783.99, 659.25, 523.25] }, // C
+  { bass: 87.31, chord: [261.63, 349.23, 440.0, 523.25], mel: [698.46, 880.0, 698.46, 523.25] }, // F
+  { bass: 98.0, chord: [246.94, 293.66, 392.0, 493.88], mel: [587.33, 783.99, 587.33, 493.88] }, // G
+  { bass: 65.41, chord: [261.63, 329.63, 392.0, 523.25], mel: [523.25, 659.25, 523.25, 392.0] }, // C
+];
+let musicOn = false;
+let musicBus = null;
+let musicTimer = null;
+let hymnNext = 0;
+let organWave = null;
+
+function makeImpulse(ctx, sec = 3.6, decay = 2.4) {
+  const len = Math.floor(ctx.sampleRate * sec);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
   }
-};
+  return buf;
+}
+function organNote(bus, freq, t0, dur, vol) {
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.setPeriodicWave(organWave);
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + 0.14);
+  g.gain.setValueAtTime(vol, t0 + Math.max(0.15, dur - 0.1));
+  g.gain.linearRampToValueAtTime(0.0001, t0 + dur + 0.45);
+  osc.connect(g);
+  g.connect(bus.input);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.5);
+}
+function scheduleHymn() {
+  if (!musicOn || !musicBus) return;
+  if (hymnNext < audioCtx.currentTime) hymnNext = audioCtx.currentTime + 0.2;
+  const bus = musicBus;
+  HYMN.forEach((c, i) => {
+    const t = hymnNext + i * CHORD_SEC;
+    organNote(bus, c.bass, t, CHORD_SEC, 0.2);
+    c.chord.forEach((f) => organNote(bus, f, t, CHORD_SEC, 0.075));
+    c.mel.forEach((f, k) => organNote(bus, f, t + k, 0.95, 0.06));
+  });
+  hymnNext += HYMN.length * CHORD_SEC;
+  musicTimer = setTimeout(scheduleHymn, Math.max(1000, (hymnNext - audioCtx.currentTime - 4) * 1000));
+}
+function startMusic() {
+  ensureAudioCtx();
+  if (!organWave) {
+    const imag = new Float32Array([0, 1, 0.55, 0.4, 0.3, 0.22, 0.16, 0.11, 0.08]);
+    organWave = audioCtx.createPeriodicWave(new Float32Array(imag.length), imag);
+  }
+  const master = audioCtx.createGain();
+  master.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+  master.gain.linearRampToValueAtTime(0.7, audioCtx.currentTime + 1.5);
+  const lp = audioCtx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 3000;
+  const dry = audioCtx.createGain();
+  dry.gain.value = 0.6;
+  const conv = audioCtx.createConvolver();
+  conv.buffer = makeImpulse(audioCtx);
+  const wet = audioCtx.createGain();
+  wet.gain.value = 0.8;
+  lp.connect(dry); dry.connect(master);
+  lp.connect(conv); conv.connect(wet); wet.connect(master);
+  master.connect(audioCtx.destination);
+  musicBus = { master, input: lp };
+  musicOn = true;
+  hymnNext = 0;
+  scheduleHymn();
+}
+function stopMusic() {
+  musicOn = false;
+  clearTimeout(musicTimer);
+  const bus = musicBus;
+  musicBus = null;
+  if (bus) {
+    const t = audioCtx.currentTime;
+    bus.master.gain.cancelScheduledValues(t);
+    bus.master.gain.setValueAtTime(bus.master.gain.value, t);
+    bus.master.gain.linearRampToValueAtTime(0.0001, t + 0.6);
+    setTimeout(() => { try { bus.master.disconnect(); } catch (e) {} }, 1200);
+  }
+}
+function toggleMusic() {
+  if (musicOn) stopMusic(); else startMusic();
+  ui.setMusic(musicOn);
+}
 
 // 5. 이동 입력 (패드 + 키보드 + 바닥 탭 + 커서)
 const dpadWrap = document.getElementById('dpad-wrap');
@@ -241,13 +307,7 @@ dpadWrap.addEventListener('pointerup', (e) => {
 });
 dpadWrap.addEventListener('pointercancel', resetPad);
 
-const keysPressed = {
-  ArrowUp: false,
-  ArrowDown: false,
-  ArrowLeft: false,
-  ArrowRight: false,
-};
-
+const keysPressed = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
 const isTyping = (e) => e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
 
 window.addEventListener('keydown', (e) => {
@@ -261,9 +321,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   if (isTyping(e)) return;
-  if (e.key in keysPressed) {
-    keysPressed[e.key] = false;
-  }
+  if (e.key in keysPressed) keysPressed[e.key] = false;
 });
 
 const raycaster = new THREE.Raycaster();
@@ -280,10 +338,13 @@ window.toggleCursorMove = function () {
   if (!cursorFollowEnabled) cursorGroundTarget = null;
 };
 
-function intersectFloor(clientX, clientY) {
+function setRayFromClient(clientX, clientY) {
   pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
   pointerNdc.y = -(clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNdc, camera);
+}
+function intersectFloor(clientX, clientY) {
+  setRayFromClient(clientX, clientY);
   const hitPoint = new THREE.Vector3();
   if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
     clampToCathedral(hitPoint);
@@ -309,6 +370,16 @@ function hitSelfLabel(clientX, clientY) {
   return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - sy) <= halfH;
 }
 
+// 촛대(기도) 또는 방석(앉기)을 눌렀는지
+function pickTarget(clientX, clientY) {
+  setRayFromClient(clientX, clientY);
+  const hits = raycaster.intersectObjects([...candles.hitMeshes, cushions.mesh], false);
+  if (!hits.length) return null;
+  const h0 = hits[0];
+  if (h0.object === cushions.mesh) return { type: 'seat', id: h0.instanceId };
+  return { type: 'candle', slot: h0.object.userData.slot };
+}
+
 let pointerDownPos = { x: 0, y: 0 };
 renderer.domElement.addEventListener('pointerdown', (e) => {
   pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -318,6 +389,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (moveDist < 10) {
     ensureAudioCtx();
     if (hitSelfLabel(e.clientX, e.clientY)) { ui.openProfile(); return; }
+    const picked = pickTarget(e.clientX, e.clientY);
+    if (picked) {
+      if (picked.type === 'seat') onSeatTap(picked.id); else onCandleTap(picked.slot);
+      return;
+    }
     const hit = intersectFloor(e.clientX, e.clientY);
     if (hit) tapTarget = hit;
   }
@@ -328,7 +404,51 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   }
 });
 
-// 5-2. 멀티플레이 (네트워크 · 원격 플레이어 · 촛불 · UI)
+// 5-1. 자동 이동 (방석으로 가서 앉기 / 일어나 통로로 나오기)
+let seat = null; // 앉아 있는 좌석
+let autoPath = null; // [{x,z,free}] free=true 면 의자 같은 장애물을 통과(앉고 일어나는 마지막 걸음)
+let autoDone = null;
+let autoStuck = 0;
+function startAuto(path, done) {
+  autoPath = path;
+  autoDone = done || null;
+  autoStuck = 0;
+  tapTarget = null;
+}
+function cancelAuto() { autoPath = null; autoDone = null; autoStuck = 0; }
+
+function buildSeatPath(s, fx, fz) {
+  const p = [];
+  if (Math.abs(fx) > 3.4) p.push({ x: 0, z: fz, free: false }); // 먼저 가운데 통로로
+  p.push({ x: 0, z: s.az, free: false });
+  p.push({ x: s.ax, z: s.az, free: false }); // 의자 앞
+  p.push({ x: s.x, z: s.z, free: true }); // 방석 위로
+  return p;
+}
+function onSeatTap(id) {
+  const s = SEATS[id];
+  if (seat && seat.id === id) return;
+  if (remote.isSeatTaken(s.x, s.z)) { ui.toast('이미 앉아 있는 자리예요.'); return; }
+  cancelAuto();
+  tapTarget = null;
+  let fx = kidAvatar.position.x;
+  let fz = kidAvatar.position.z;
+  const path = [];
+  if (seat) { path.push({ x: seat.ax, z: seat.az, free: true }); fx = seat.ax; fz = seat.az; seat = null; }
+  path.push(...buildSeatPath(s, fx, fz));
+  if (emote) { emote = 0; ui.setEmoteActive(0); }
+  startAuto(path, () => { seat = s; emote = STATE.SIT; });
+}
+function standUp(then) {
+  const s = seat;
+  if (!s) { then?.(); return; }
+  seat = null;
+  emote = 0;
+  ui.setEmoteActive(0);
+  startAuto([{ x: s.ax, z: s.az, free: true }], then);
+}
+
+// 5-2. 멀티플레이 (네트워크 · 원격 플레이어 · 촛대 · UI)
 if (CATHEDRAL_BOUNDS.minX !== BOUNDS.minX || CATHEDRAL_BOUNDS.maxX !== BOUNDS.maxX ||
     CATHEDRAL_BOUNDS.minZ !== BOUNDS.minZ || CATHEDRAL_BOUNDS.maxZ !== BOUNDS.maxZ) {
   console.warn('[cathedral] shared/protocol.js 의 BOUNDS 와 cathedral.js 의 CATHEDRAL_BOUNDS 가 다릅니다. 맞춰 주세요.');
@@ -336,21 +456,58 @@ if (CATHEDRAL_BOUNDS.minX !== BOUNDS.minX || CATHEDRAL_BOUNDS.maxX !== BOUNDS.ma
 
 const net = new Net();
 const remote = new RemotePlayers(scene);
-const candles = createCandleShelves(scene, new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.6 }));
+const candles = createCandleStands(scene);
 const poseState = createPoseState();
 let emote = 0;
 let joined = false;
 let selfId = 0;
 let myLook = [0, 0];
 let myName = '';
-let emoteEnd = 0; // 인사·감사는 이 시각(ms)까지만 유지
+let mySlot = -1; // 내가 켠 촛불 번호 (없으면 -1). 한 사람당 하나
+let emoteEnd = 0; // 안녕·감사는 이 시각(ms)까지만 유지
 let sendHz = 5;
 let sendAcc = 0;
 let lastSent = { x: 1e9, z: 1e9, ry: 1e9, st: -1 };
 
+// 사람마다 고유 번호를 기기에 저장해 두면, 다시 접속해도 내 촛불을 수정/끌 수 있음
+const uid = (() => {
+  try {
+    let v = localStorage.getItem('cathedral:uid');
+    if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('cathedral:uid', v); }
+    return v;
+  } catch { return ''; }
+})();
+
 function applyLook(look) {
   materials.scarf.color.setHex(SCARF_COLORS[look[0]] ?? SCARF_COLORS[0]);
   materials.hair.color.setHex(HAIR_COLORS[look[1]] ?? HAIR_COLORS[0]);
+}
+
+function doEmote(st) {
+  tapTarget = null;
+  cursorGroundTarget = null;
+  if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
+  else {
+    emote = st;
+    // 안녕: 2초간 손 흔들기 / 감사: 숙였다가 바로 일어남 / 둘 다 이름표 자리에 말풍선을 2초 보임
+    const now = performance.now();
+    emoteEnd = st === STATE.GREET ? now + 2000 : st === STATE.BOW ? now + 800 : 0;
+    if (st === STATE.GREET) { bubbleText = '안녕'; bubbleUntil = now + 2000; playGreetSound(); }
+    else if (st === STATE.BOW) { bubbleText = '감사합니다'; bubbleUntil = now + 2000; playThanksSound(); }
+    else bubbleUntil = 0;
+  }
+  ui.setEmoteActive(emote);
+}
+
+function onCandleTap(slot) {
+  if (!candles.isLit(slot)) {
+    if (mySlot >= 0) { ui.toast('촛불은 한 개만 켤 수 있어요.'); return; }
+    ui.openCandle({ mode: 'new', slot, text: '' });
+  } else if (slot === mySlot) {
+    ui.openCandle({ mode: 'mine', slot, text: candles.textOf(slot) });
+  } else {
+    candles.expand(candles.expandedSlot === slot ? -1 : slot); // 다른 사람의 기도문 펼치기/접기
+  }
 }
 
 const ui = createUI({
@@ -363,26 +520,12 @@ const ui = createUI({
     net.sendJSON({ t: 'profile', name, look });
   },
   onEmote: (st) => {
-    tapTarget = null;
-    cursorGroundTarget = null;
-    if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
-    else {
-      emote = st;
-      // 인사·감사는 잠깐 하고 돌아옴, 기도는 움직이거나 다른 동작을 할 때까지 유지
-      // 안녕: 2초간 손 흔들기 / 감사: 숙였다가 바로 일어남 / 둘 다 이름표 자리에 말풍선을 2초 보임
-      const now = performance.now();
-      emoteEnd = st === STATE.GREET ? now + 2000 : st === STATE.BOW ? now + 800 : 0;
-      if (st === STATE.GREET) { bubbleText = '안녕'; bubbleUntil = now + 2000; }
-      else if (st === STATE.BOW) { bubbleText = '감사합니다'; bubbleUntil = now + 2000; }
-      else bubbleUntil = 0;
-    }
-    ui.setEmoteActive(emote);
+    cancelAuto();
+    if (seat) standUp(() => doEmote(st)); else doEmote(st);
   },
-  onChat: (text) => net.sendJSON({ t: 'chat', text }),
-  onPrayer: (text) => net.sendJSON({ t: 'prayer', text }),
-  onCandle: () => net.sendJSON({ t: 'candle' }),
-  onReport: (id) => net.sendJSON({ t: 'report', id }),
-  onBlock: (id, on) => { remote.setBlocked(id, on); ui.setRoster(remote.list()); },
+  onLight: (slot, text) => net.sendJSON({ t: 'light', s: slot, text }),
+  onSnuff: (slot) => net.sendJSON({ t: 'snuff', s: slot }),
+  onMusic: () => toggleMusic(),
   onSettings: (s) => { remote.setHiddenAll(s.hideOthers); remote.setLabels(s.labels); },
 });
 myName = ui.initialName;
@@ -392,7 +535,22 @@ setSelfLabel(myName);
 
 // 입장 창 없이 바로 접속 (이름은 처음엔 무작위, 이후엔 이름표를 눌러 변경)
 const startConnect = () =>
-  net.connect(() => ({ name: myName, look: myLook, x: kidAvatar.position.x, z: kidAvatar.position.z }));
+  net.connect(() => ({ name: myName, look: myLook, uid, x: kidAvatar.position.x, z: kidAvatar.position.z }));
+
+// 다른 사람의 발소리·동작 소리: 가까울수록 크게, 조용한 모드에서는 끔
+let lastRemoteStepAt = 0;
+remote.onSound = (kind, dist, idx) => {
+  if (ui.settings.quiet || dist > 14) return;
+  const vol = Math.pow(1 - dist / 14, 1.5) * 0.7;
+  if (vol < 0.03) return;
+  if (kind === 'step') {
+    const now = performance.now();
+    if (now - lastRemoteStepAt < 70) return; // 여럿이 동시에 걸어도 소리가 뭉개지지 않게
+    lastRemoteStepAt = now;
+    playPopFootstep(idx, vol);
+  } else if (kind === 'greet') playGreetSound(vol);
+  else playThanksSound(vol);
+};
 
 net.on('status', (s) => ui.setConn(s));
 net.on('welcome', (m) => {
@@ -402,17 +560,16 @@ net.on('welcome', (m) => {
   remote.visibleCap = m.cfg.visibleCap;
   remote.clear();
   m.players.forEach((p) => remote.add(p));
-  candles.setAll(m.candles.map((c) => c.s));
-  ui.setPrayers(m.prayers);
+  candles.setAll(m.candles);
+  mySlot = Number.isInteger(m.mine) ? m.mine : -1;
   ui.setMass(m.mass);
   ui.setStat(m.stat);
   ui.setServerTime(m.serverTime);
-  ui.setRoster(remote.list());
   ui.onJoined();
   lastSent = { x: 1e9, z: 1e9, ry: 1e9, st: -1 }; // 재접속 후에도 현재 위치를 다시 알림
 });
 net.on('disconnected', () => { joined = false; });
-net.on('joined', (m) => { remote.add(m.p); ui.setRoster(remote.list()); });
+net.on('joined', (m) => remote.add(m.p));
 net.on('profile', (m) => {
   if (m.p.id === selfId) { // 서버가 확정한 값이 기준 (이름 필터·대기시간에 걸리면 되돌아옴)
     if (m.p.name !== myName) { myName = m.p.name; setSelfLabel(myName); }
@@ -420,20 +577,17 @@ net.on('profile', (m) => {
     ui.setProfile({ name: myName, look: myLook });
   } else {
     remote.updateProfile(m.p);
-    ui.setRoster(remote.list());
   }
 });
-net.on('left', (m) => { remote.remove(m.id); ui.setRoster(remote.list()); });
+net.on('left', (m) => remote.remove(m.id));
 net.on('snap', (s) => remote.applySnapshot(s));
-net.on('chat', (m) => { if (!remote.blocked.has(m.id)) ui.addChat(m.n, m.text, m.id === selfId); });
-net.on('candle', (m) => candles.set(m.s, true));
-net.on('candleOff', (m) => candles.set(m.s, false));
-net.on('prayer', (m) => ui.addPrayer(m.p));
+net.on('candle', (m) => candles.set(m.s, m.text));
+net.on('candleOff', (m) => { candles.set(m.s, null); if (m.s === mySlot) mySlot = -1; });
+net.on('mine', (m) => { mySlot = m.s; });
 net.on('mass', (m) => ui.setMass(m.m));
 net.on('stat', (m) => ui.setStat({ n: m.n, level: m.level }));
 net.on('notice', (m) => ui.toast(m.msg));
 net.on('care', (m) => ui.showCare(m.msg));
-net.on('muted', () => ui.toast('여러 분의 신고로 잠시 대화가 제한되었어요.'));
 net.on('full', (m) => {
   ui.showFull(m.reason === 'budget'
     ? '이번 달 방문이 많아 잠시 문을 닫았어요. 다음 달에 다시 만나요.'
@@ -459,7 +613,7 @@ function netTick(dt, isMoving) {
 
 // 6. 애니메이션 루프
 const clock = new THREE.Clock();
-const moveSpeed = 7.8;
+const moveSpeed = 4.6; // shared/protocol.js 의 MAX_SPEED 와 같은 값
 let walkCycle = 0;
 let lastStepCount = 0;
 
@@ -512,20 +666,52 @@ function animate() {
     }
   }
 
+  // 자동 이동(앉으러 가기/일어나기). 입력이 들어오면 취소, 단 앉고 일어나는 마지막 걸음은 끝까지 감
+  let freeMove = false;
+  if (autoPath) {
+    const wp = autoPath[0];
+    if (!wp.free && moveDir.lengthSq() > 0.0001) {
+      cancelAuto();
+    } else {
+      freeMove = wp.free;
+      const to = new THREE.Vector3(wp.x - kidAvatar.position.x, 0, wp.z - kidAvatar.position.z);
+      const d = to.length();
+      if (d < 0.1) {
+        autoPath.shift();
+        moveDir.set(0, 0, 0);
+        if (!autoPath.length) {
+          const fn = autoDone;
+          cancelAuto();
+          fn?.();
+        }
+      } else {
+        moveDir.copy(to.normalize());
+        autoStuck += dt;
+        if (autoStuck > 6) { cancelAuto(); ui.toast('그 자리로 갈 수 없어요.'); moveDir.set(0, 0, 0); }
+      }
+    }
+  } else if (seat && moveDir.lengthSq() > 0.0001) {
+    standUp(); // 앉아 있다가 움직이려 하면 먼저 일어나 통로로 나옴 (탭 목표/키 입력은 그대로 이어짐)
+    moveDir.set(0, 0, 0);
+  }
+
   const isMoving = moveDir.lengthSq() > 0.0001;
 
   if (isMoving) {
     moveDir.normalize();
     kidAvatar.position.addScaledVector(moveDir, moveSpeed * dt);
+    if (!freeMove) collide(kidAvatar.position, 0.3); // 의자·제단·촛대 등을 통과하지 않음
     clampToCathedral(kidAvatar.position);
 
     kidAvatar.rotation.y = Math.atan2(moveDir.x, moveDir.z);
 
     if (emote) { emote = 0; ui.setEmoteActive(0); }
     bubbleUntil = 0;
+    if (candles.expandedSlot >= 0) candles.expand(-1); // 이동하면 펼친 기도문이 다시 접힘
     resetPose(poseState);
-    walkCycle += dt * 13.5;
-    kidAvatar.position.y = applyWalk(parts, walkCycle);
+    walkCycle += dt * WALK_RATE;
+    gy += (groundY(kidAvatar.position.x, kidAvatar.position.z) - gy) * Math.min(1, dt * 12);
+    kidAvatar.position.y = gy + applyWalk(parts, walkCycle);
     headGroup.rotation.z = Math.sin(walkCycle) * 0.06;
 
     const currentStep = Math.floor(walkCycle / Math.PI);
@@ -538,10 +724,16 @@ function animate() {
       emote = 0;
       ui.setEmoteActive(0);
     }
+    if (seat) { // 앉은 뒤 제단 쪽으로 몸을 돌림
+      const da = Math.atan2(Math.sin(Math.PI - kidAvatar.rotation.y), Math.cos(Math.PI - kidAvatar.rotation.y));
+      kidAvatar.rotation.y += da * Math.min(1, dt * 10);
+    }
+    gy += (groundY(kidAvatar.position.x, kidAvatar.position.z) - gy) * Math.min(1, dt * 12);
     const yOff = updatePose(parts, poseState, emote, dt);
     headGroup.rotation.z *= 0.82;
-    kidAvatar.position.y = yOff; // 서 있을 때는 바닥에 딱 붙어 있음 (둥실거림 없음)
+    kidAvatar.position.y = gy + yOff; // 서 있을 때는 바닥에 딱 붙어 있음 (둥실거림 없음)
   }
+
   const wantBubble = performance.now() < bubbleUntil ? bubbleText : '';
   if (wantBubble !== bubbleShown) {
     bubbleShown = wantBubble;
@@ -558,9 +750,11 @@ function animate() {
   const frameDeltaZ = kidAvatar.position.z - prevAvatarPos.z;
   camera.position.x += frameDeltaX;
   camera.position.z += frameDeltaZ;
+  camera.position.y += gy - prevGy; // 단상을 오를 때만 카메라도 함께 올라감
+  prevGy = gy;
   controls.target.x += frameDeltaX;
   controls.target.z += frameDeltaZ;
-  controls.target.y = AVATAR_PIVOT_Y; // 걸을 때 몸이 오르내려도 카메라는 흔들리지 않게 고정
+  controls.target.y = AVATAR_PIVOT_Y + gy; // 걸을 때 몸이 오르내려도 카메라는 흔들리지 않게 고정
   prevAvatarPos.copy(kidAvatar.position);
 
   controls.update();
@@ -570,7 +764,7 @@ function animate() {
   }
 
   remote.update(dt, t, kidAvatar.position);
-  candles.update(t);
+  candles.update(t, kidAvatar.position);
 
   renderer.render(scene, camera);
 }

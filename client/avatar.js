@@ -125,7 +125,7 @@ export function createAvatar() {
   headGroup.add(crownCap);
 
   const backHair = new THREE.Mesh(
-    createEggPatchGeometry(Math.PI, Math.PI * 1.15, Math.PI * 0.20, Math.PI * 0.40, 1.025, 28, 14),
+    createEggPatchGeometry(Math.PI, Math.PI * 1.15, Math.PI * 0.20, Math.PI * 0.49, 1.025, 28, 16),
     hairMat
   );
   headGroup.add(backHair);
@@ -189,6 +189,13 @@ export function createAvatar() {
     headGroup.add(cheek);
   });
 
+  [-1, 1].forEach((side) => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 12), skinMat);
+    ear.scale.set(0.55, 1.15, 0.85);
+    ear.position.set(side * 0.352, -0.035, 0);
+    headGroup.add(ear);
+  });
+
   const nosePt = getEggPoint(0, Math.PI * 0.57, 1.014);
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 12), noseMat);
   nose.scale.set(1.2, 0.85, 0.85);
@@ -213,9 +220,8 @@ export function createAvatar() {
   leftArmPivot.position.set(-0.22, 0.74 - HIP, 0);
   const leftSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.062, 0.25, 14), blackClothMat);
   leftSleeve.position.set(0, -0.11, 0);
-  leftSleeve.rotation.z = 0.16;
   const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), skinMat);
-  leftHand.position.set(-0.035, -0.26, 0);
+  leftHand.position.set(0, -0.26, 0);
   leftArmPivot.add(leftSleeve, leftHand);
   upper.add(leftArmPivot);
 
@@ -223,29 +229,28 @@ export function createAvatar() {
   rightArmPivot.position.set(0.22, 0.74 - HIP, 0);
   const rightSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.062, 0.25, 14), blackClothMat);
   rightSleeve.position.set(0, -0.11, 0);
-  rightSleeve.rotation.z = -0.16;
   const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), skinMat);
-  rightHand.position.set(0.035, -0.26, 0);
+  rightHand.position.set(0, -0.26, 0);
   rightArmPivot.add(rightSleeve, rightHand);
   upper.add(rightArmPivot);
 
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(-0.095, 0.41, 0);
-  const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.31, 14), blackClothMat);
-  leftLeg.position.set(0, -0.15, 0);
+  const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.33, 14), blackClothMat);
+  leftLeg.position.set(0, -0.155, 0);
   const leftShoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), shoeMat);
-  leftShoe.scale.set(0.95, 0.65, 1.35);
-  leftShoe.position.set(0, -0.36, 0.03);
+  leftShoe.scale.set(0.95, 0.8, 1.35);
+  leftShoe.position.set(0, -0.35, 0.03);
   leftLegPivot.add(leftLeg, leftShoe);
   avatar.add(leftLegPivot);
 
   const rightLegPivot = new THREE.Group();
   rightLegPivot.position.set(0.095, 0.41, 0);
-  const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.31, 14), blackClothMat);
-  rightLeg.position.set(0, -0.15, 0);
+  const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.33, 14), blackClothMat);
+  rightLeg.position.set(0, -0.155, 0);
   const rightShoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), shoeMat);
-  rightShoe.scale.set(0.95, 0.65, 1.35);
-  rightShoe.position.set(0, -0.36, 0.03);
+  rightShoe.scale.set(0.95, 0.8, 1.35);
+  rightShoe.position.set(0, -0.35, 0.03);
   rightLegPivot.add(rightLeg, rightShoe);
   avatar.add(rightLegPivot);
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // 원래 아바타(avatar.js)는 메시가 약 60개라 여러 명이면 모바일이 버티기 어렵습니다.
-// 원격 플레이어는 지오메트리/재질을 공유하는 14개짜리 경량 버전으로 그립니다.
+// 원격 플레이어는 지오메트리/재질을 공유하는 16개짜리 경량 버전으로 그립니다.
 export const SCARF_COLORS = [0xf8fafc, 0xfca5a5, 0x93c5fd, 0x86efac, 0xfde68a, 0xc4b5fd];
 export const HAIR_COLORS = [0x3b2820, 0x1f1a17, 0x7a4b2a, 0xc9a56b];
 
@@ -25,10 +25,11 @@ function geos() {
     torso: new THREE.CylinderGeometry(0.19, 0.21, 0.38, 12),
     scarf: new THREE.TorusGeometry(0.175, 0.052, 8, 16),
     head: new THREE.SphereGeometry(1, 16, 12),
-    hair: new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.47),
+    hair: new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
     eye: new THREE.SphereGeometry(0.045, 8, 8),
-    leg: new THREE.CylinderGeometry(0.066, 0.06, 0.31, 8),
+    leg: new THREE.CylinderGeometry(0.066, 0.06, 0.33, 8),
     shoe: new THREE.SphereGeometry(0.075, 8, 8),
+    ear: new THREE.SphereGeometry(0.06, 8, 8),
     sleeve: new THREE.CylinderGeometry(0.06, 0.062, 0.25, 8),
     hand: new THREE.SphereGeometry(0.068, 8, 8),
   };
@@ -123,26 +124,28 @@ export function createLiteAvatar(look = [0, 0], name = '') {
   add(g.head, skinMat(), 0, 0, 0, headGroup).scale.set(0.33, 0.39, 0.35);
   const hair = add(g.hair, mat(HAIR_COLORS[look[1]] ?? HAIR_COLORS[0]), 0, 0.005, -0.01, headGroup);
   hair.scale.set(0.345, 0.405, 0.365);
-  hair.rotation.x = -0.15; // 뒷목까지 덮지 않게 기울기를 줄임
+  hair.rotation.x = -0.26; // 뒷머리가 귀 아래~목덜미 위까지 오게
   const eyeL = add(g.eye, eyeMat(), -0.116, -0.042, 0.327, headGroup);
   const eyeR = add(g.eye, eyeMat(), 0.116, -0.042, 0.327, headGroup);
   eyeL.scale.set(0.92, 1.22, 0.42);
   eyeR.scale.set(0.92, 1.22, 0.42);
   eyeL.userData.openY = eyeR.userData.openY = 1.22;
+  add(g.ear, skinMat(), -0.352, -0.035, 0, headGroup).scale.set(0.55, 1.15, 0.85);
+  add(g.ear, skinMat(), 0.352, -0.035, 0, headGroup).scale.set(0.55, 1.15, 0.85);
 
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.41, 0);
-    add(g.leg, clothMat(), 0, -0.15, 0, pivot);
-    add(g.shoe, shoeMat(), 0, -0.36, 0.03, pivot).scale.set(0.95, 0.65, 1.35);
+    add(g.leg, clothMat(), 0, -0.155, 0, pivot);
+    add(g.shoe, shoeMat(), 0, -0.35, 0.03, pivot).scale.set(0.95, 0.8, 1.35);
     group.add(pivot);
     return pivot;
   };
   const makeArm = (x, tilt) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.74 - HIP, 0);
-    add(g.sleeve, clothMat(), 0, -0.11, 0, pivot).rotation.z = tilt;
-    add(g.hand, skinMat(), x < 0 ? -0.035 : 0.035, -0.26, 0, pivot);
+    add(g.sleeve, clothMat(), 0, -0.11, 0, pivot); // 팔은 곧게 (tilt 없음)
+    add(g.hand, skinMat(), 0, -0.26, 0, pivot);
     upper.add(pivot);
     return pivot;
   };

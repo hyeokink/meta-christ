@@ -1,6 +1,7 @@
 import { STATE } from './shared/protocol.js';
 import { createLiteAvatar, disposeLiteAvatar, setBubble } from './avatarLite.js';
-import { createPoseState, updatePose, applyWalk, resetPose } from './pose.js';
+import { createPoseState, updatePose, applyWalk, resetPose, WALK_RATE } from './pose.js';
+import { groundY } from './world.js';
 
 // 동작 상태 → [말풍선 문구, 표시 초]. 동작이 끝나도 문구는 정해진 시간 동안 남음 (이동하면 사라짐)
 const BUBBLES = { [STATE.GREET]: ['안녕', 2], [STATE.BOW]: ['감사합니다', 2] };
@@ -14,6 +15,7 @@ export class RemotePlayers {
     this.hiddenAll = false; // '다른 사람 숨기기'
     this.labelsOn = true;
     this._acc = 0;
+    this.onSound = null; // (종류 'step'|'greet'|'thanks', 내게서의 거리, 걸음 번호) — app.js 가 소리를 냄
   }
 
   clear() {
@@ -34,7 +36,7 @@ export class RemotePlayers {
       id: info.id, name: info.name, av,
       x, z, ry, tx: x, tz: z, tr: ry, st: info.st || 0,
       aoiHidden: false, capHidden: false, pose: createPoseState(),
-      cycle: Math.random() * 6, dist: 0,
+      cycle: Math.random() * 6, dist: 0, gy: 0, stepIdx: 0,
       prevSt: info.st || 0, bubbleText: '', bubbleUntil: 0, bubbleShown: '',
     };
     this.map.set(p.id, p);
@@ -104,6 +106,12 @@ export class RemotePlayers {
     p.av.group.visible = !this.hiddenAll && !p.aoiHidden && !p.capHidden && !this.blocked.has(p.id);
   }
 
+  // 이 좌석(방석)에 누군가 앉아 있는지
+  isSeatTaken(x, z) {
+    for (const p of this.map.values()) if (p.st === STATE.SIT && Math.hypot(p.tx - x, p.tz - z) < 0.6) return true;
+    return false;
+  }
+
   list() {
     return [...this.map.values()].map((p) => ({ id: p.id, name: p.name, blocked: this.blocked.has(p.id) }));
   }
@@ -126,7 +134,10 @@ export class RemotePlayers {
       if (p.st !== p.prevSt) {
         p.prevSt = p.st;
         const b = BUBBLES[p.st];
-        if (b) { p.bubbleText = b[0]; p.bubbleUntil = time + b[1]; }
+        if (b) {
+          p.bubbleText = b[0]; p.bubbleUntil = time + b[1];
+          this.onSound?.(p.st === STATE.GREET ? 'greet' : 'thanks', Math.hypot(p.x - focus.x, p.z - focus.z), 0);
+        }
       }
       if (p.st === STATE.WALK) p.bubbleUntil = 0;
       const want = time < p.bubbleUntil ? p.bubbleText : '';
@@ -137,13 +148,19 @@ export class RemotePlayers {
       }
       let y;
       if (moving) {
-        p.cycle += dt * 13.5;
+        p.cycle += dt * WALK_RATE;
         resetPose(p.pose);
         y = applyWalk(p.av.parts, p.cycle);
+        const si = Math.floor(p.cycle / Math.PI);
+        if (si !== p.stepIdx) {
+          p.stepIdx = si;
+          this.onSound?.('step', Math.hypot(p.x - focus.x, p.z - focus.z), si);
+        }
       } else {
         y = updatePose(p.av.parts, p.pose, p.st, dt); // 서 있을 때는 바닥에 딱 붙어 있게 (둥실거림 없음)
       }
-      g.position.set(p.x, y, p.z);
+      p.gy += (groundY(p.x, p.z) - p.gy) * Math.min(1, dt * 12); // 단상을 오르내릴 때 부드럽게
+      g.position.set(p.x, p.gy + y, p.z);
       g.rotation.y = p.ry;
     }
 

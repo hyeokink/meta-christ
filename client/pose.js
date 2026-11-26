@@ -6,6 +6,8 @@ import { STATE } from './shared/protocol.js';
 
 const ARM_X = 0.22; // 어깨 피벗의 기본 x (avatar.js / avatarLite.js 와 같은 값)
 
+export const WALK_RATE = 8.0; // 걸음 주기(rad/s). 이동 속도 4.6 에 맞춘 값
+
 export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0, azl: 0, azr: 0, t: 0 });
 export const resetPose = (ps) => {
   ps.sit = 0; ps.kneel = 0; ps.pray = 0; ps.greet = 0; ps.bow = 0; ps.closed = 0; ps.azl = 0; ps.azr = 0;
@@ -59,7 +61,7 @@ export function updatePose(parts, ps, st, dt) {
   parts.upper.rotation.z = ease(parts.upper.rotation.z, -0.13 * ps.greet, dt);
   setEyes(parts, ps.closed);
 
-  return ps.sit * 0.06 + ps.kneel * -0.26;
+  return ps.sit * 0.30 + ps.kneel * -0.26; // 앉으면 방석 높이만큼 올라감
 }
 
 // 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하).

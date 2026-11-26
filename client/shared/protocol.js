@@ -2,8 +2,8 @@
 // 위치 데이터는 JSON 대신 이진 포맷을 써서 대역폭(Render 무료 5GB/월)을 아낍니다.
 
 // cathedral.js 의 CATHEDRAL_BOUNDS 와 같은 값이어야 합니다 (app.js 에서 불일치 시 경고).
-export const BOUNDS = { minX: -11.5, maxX: 11.5, minZ: -28, maxZ: 29 };
-export const MAX_SPEED = 7.8;
+export const BOUNDS = { minX: -11.5, maxX: 11.5, minZ: -31, maxZ: 29 };
+export const MAX_SPEED = 4.6;
 
 // GREET(인사)·BOW(감사)는 보내는 쪽이 잠깐 유지했다가 IDLE 로 돌아옵니다. PRAY 는 움직일 때까지 유지.
 export const STATE = { IDLE: 0, WALK: 1, SIT: 2, KNEEL: 3, PRAY: 4, GREET: 5, BOW: 6 };

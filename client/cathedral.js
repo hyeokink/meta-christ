@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createCathedralMaterials } from './textures.js';
+import { createCathedralMaterials, createOrnamentTexture, createRoseWindowTexture } from './textures.js';
+import { SEATS } from './world.js';
 
 export const CATHEDRAL_BOUNDS = {
   width: 28,
@@ -8,11 +9,11 @@ export const CATHEDRAL_BOUNDS = {
   apseCenterZ: -24,
   minX: -28 / 2 + 2.5,
   maxX: 28 / 2 - 2.5,
-  minZ: -24 - 4.0,
+  minZ: -24 - 7.0, // 단상 뒤쪽까지 걸어갈 수 있게 (shared/protocol.js 와 동일)
   maxZ: -24 + 56 - 3.0,
 };
 
-function createArchedStainedGlassMesh(width, totalHeight, texture) {
+function createArchedStainedGlassMesh(width, totalHeight, texture, material = null) {
   const archRadius = width / 2;
   const rectHeight = totalHeight - archRadius;
 
@@ -32,7 +33,7 @@ function createArchedStainedGlassMesh(width, totalHeight, texture) {
     uvs.setXY(i, (vx + archRadius) / width, (vy + totalHeight / 2) / totalHeight);
   }
 
-  const mat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+  const mat = material || new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
   return new THREE.Mesh(geo, mat);
 }
 
@@ -379,5 +380,156 @@ export function createCathedral() {
     });
   }
 
-  return { group, flames };
+  // ───────── 방석 (의자마다 4개, 눌러서 앉기) ─────────
+  const cushionMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1.3, 0.09, 0.6),
+    new THREE.MeshStandardMaterial({ color: 0x8b1e2b, roughness: 0.8 }),
+    SEATS.length
+  );
+  const cm = new THREE.Matrix4();
+  SEATS.forEach((s, i) => { cm.makeTranslation(s.x, 0.665, s.z - 0.05); cushionMesh.setMatrixAt(i, cm); });
+  cushionMesh.instanceMatrix.needsUpdate = true;
+  group.add(cushionMesh);
+
+  // ───────── 뒷벽 + 큰 문 + 장미창 + 무늬 ─────────
+  const ornTex = createOrnamentTexture();
+  const ornMat = new THREE.MeshStandardMaterial({ map: ornTex, roughness: 0.85 });
+  const backZ = apseCenterZ + naveLength + 0.5;
+  const innerZ = backZ - 0.5 - 0.02;
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 37, 1.0), wallMat);
+  backWall.position.set(0, 18.5, backZ);
+  group.add(backWall);
+
+  // 무늬 판: 뒷벽 아랫부분(문 주변) 전체, 옆벽 아랫부분(징두리)
+  const addOrn = (w, h, repeatU, repeatV, setup) => {
+    const m = ornMat.clone();
+    m.map = ornTex.clone();
+    m.map.needsUpdate = true;
+    m.map.repeat.set(repeatU, repeatV);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    setup(mesh);
+    group.add(mesh);
+  };
+  addOrn(W, 16, W / 2.4, 16 / 2.4, (m) => { m.position.set(0, 8, innerZ); m.rotation.y = Math.PI; });
+  [-1, 1].forEach((side) => {
+    addOrn(naveLength, 3.0, naveLength / 2.4, 3.0 / 2.4, (m) => {
+      m.position.set(side * (W / 2 - 0.03), 1.5, apseCenterZ + naveLength / 2);
+      m.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+    });
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, naveLength), goldMat);
+    rail.position.set(side * (W / 2 - 0.06), 3.06, apseCenterZ + naveLength / 2);
+    group.add(rail);
+  });
+  const backRail = new THREE.Mesh(new THREE.BoxGeometry(W, 0.14, 0.1), goldMat);
+  backRail.position.set(0, 16.05, innerZ - 0.04);
+  group.add(backRail);
+
+  // 큰 문 (안쪽에서 보면 -z 방향을 향하도록 π 회전)
+  const dw = 6.4;
+  const dh = 10.5;
+  const door = new THREE.Group();
+  door.position.set(0, 0, innerZ - 0.04);
+  door.rotation.y = Math.PI;
+  group.add(door);
+  const doorFrame = createArchedStainedGlassMesh(dw + 1.4, dh + 0.9, null, archStoneMat);
+  doorFrame.position.set(0, (dh + 0.9) / 2, 0);
+  door.add(doorFrame);
+  const doorPanel = createArchedStainedGlassMesh(dw, dh, null, darkWoodMat);
+  doorPanel.position.set(0, dh / 2, 0.04);
+  door.add(doorPanel);
+  const rectH = dh - dw / 2;
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.08, rectH, 0.06), woodMat);
+  seam.position.set(0, rectH / 2, 0.09);
+  door.add(seam);
+  [-2.4, -1.6, -0.8, 0.8, 1.6, 2.4].forEach((gx) => {
+    const groove = new THREE.Mesh(new THREE.BoxGeometry(0.03, rectH - 0.4, 0.03), woodMat);
+    groove.position.set(gx, rectH / 2, 0.08);
+    door.add(groove);
+  });
+  [1.3, 3.8, 6.3].forEach((by) => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.3, 0.16, 0.06), goldMat);
+    band.position.set(0, by, 0.1);
+    door.add(band);
+  });
+  [-0.6, 0.6].forEach((hx) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 10, 22), goldMat);
+    ring.position.set(hx, 3.6, 0.14);
+    door.add(ring);
+  });
+  const doorRim = new THREE.Mesh(new THREE.TorusGeometry(dw / 2 - 0.02, 0.09, 8, 32, Math.PI), goldMat);
+  doorRim.position.set(0, rectH, 0.1);
+  door.add(doorRim);
+
+  // 장미창
+  const rose = new THREE.Mesh(new THREE.CircleGeometry(2.9, 48), new THREE.MeshBasicMaterial({ map: createRoseWindowTexture() }));
+  rose.position.set(0, 22.5, innerZ - 0.05);
+  rose.rotation.y = Math.PI;
+  group.add(rose);
+  const roseRing = new THREE.Mesh(new THREE.TorusGeometry(2.9, 0.14, 10, 40), goldMat);
+  roseRing.position.set(0, 22.5, innerZ - 0.08);
+  group.add(roseRing);
+
+  // ───────── 성가대석 (뒤쪽 2층, 문 위) ─────────
+  const loftY = 8.4;
+  const loftZ0 = 22.0;
+  const loftZ1 = 32.0;
+  const loftW = W - 0.2;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(loftW, 0.5, loftZ1 - loftZ0), darkWoodMat);
+  slab.position.set(0, loftY, (loftZ0 + loftZ1) / 2);
+  group.add(slab);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(loftW, 0.8, 0.6), archStoneMat);
+  beam.position.set(0, loftY - 0.6, loftZ0 + 0.1);
+  group.add(beam);
+  [-12.4, 12.4].forEach((cx) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, loftY, 16), archStoneMat);
+    col.position.set(cx, loftY / 2, 22.4);
+    group.add(col);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.5, 0.3, 16), goldMat);
+    cap.position.set(cx, loftY - 0.15, 22.4);
+    group.add(cap);
+  });
+  const topRail = new THREE.Mesh(new THREE.BoxGeometry(loftW, 0.14, 0.22), goldMat);
+  topRail.position.set(0, loftY + 0.25 + 1.1, loftZ0 + 0.2);
+  group.add(topRail);
+  const balusters = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 1.05, 0.1), woodMat, 66);
+  for (let i = 0; i < 66; i++) {
+    cm.makeTranslation(-loftW / 2 + 0.2 + i * ((loftW - 0.4) / 65), loftY + 0.25 + 0.55, loftZ0 + 0.2);
+    balusters.setMatrixAt(i, cm);
+  }
+  group.add(balusters);
+
+  // 파이프 오르간: 뒷벽 앞에 세 묶음
+  const organCase = new THREE.Mesh(new THREE.BoxGeometry(22, 1.8, 1.2), darkWoodMat);
+  organCase.position.set(0, loftY + 0.25 + 0.9, 31.2);
+  group.add(organCase);
+  const pipeMat = new THREE.MeshStandardMaterial({ color: 0xd9c98e, metalness: 0.85, roughness: 0.3 });
+  const pipeX = [];
+  for (let i = 0; i < 9; i++) pipeX.push(-9.6 + i * 0.5); // 왼쪽 묶음
+  for (let i = 0; i < 11; i++) pipeX.push(-2.75 + i * 0.55); // 가운데 묶음(가장 큼)
+  for (let i = 0; i < 9; i++) pipeX.push(5.6 + i * 0.5); // 오른쪽 묶음
+  pipeX.forEach((px, i) => {
+    const mid = i >= 9 && i < 20;
+    const k = mid ? (i - 9) / 10 : i < 9 ? i / 8 : (i - 20) / 8;
+    const h = mid ? 4.2 + Math.sin(k * Math.PI) * 3.0 : 3.0 + Math.sin(k * Math.PI) * 2.0;
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, h, 12), pipeMat);
+    pipe.position.set(px, loftY + 0.25 + 1.8 + h / 2, 31.55);
+    group.add(pipe);
+  });
+  // 성가대 의자 두 줄
+  [25.6, 27.6].forEach((bz) => {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(14, 0.12, 0.55), woodMat);
+    bench.position.set(0, loftY + 0.25 + 0.5, bz);
+    group.add(bench);
+    const bback = new THREE.Mesh(new THREE.BoxGeometry(14, 0.6, 0.1), darkWoodMat);
+    bback.position.set(0, loftY + 0.25 + 0.9, bz + 0.3);
+    group.add(bback);
+    [-6.5, 0, 6.5].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.5), darkWoodMat);
+      leg.position.set(lx, loftY + 0.25 + 0.25, bz);
+      group.add(leg);
+    });
+  });
+
+  return { group, flames, cushions: { mesh: cushionMesh, seats: SEATS } };
 }

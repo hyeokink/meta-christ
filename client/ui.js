@@ -31,12 +31,13 @@ export function createUI(cb) {
   let stat = { n: 0, level: 0 };
   let conn = 'idle';
   let levelToasted = false;
+  // quiet: 다른 사람의 발소리·동작 소리를 끔 (대화는 없어졌으므로 소리 전용)
   const settings = { hideOthers: false, labels: true, quiet: false, ...store.get('settings', {}) };
   const randomName = () => DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)];
   const cleanName = (raw) =>
     Array.from(String(raw || '').normalize('NFC').replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 10).join('').trim();
   let prefs = { name: '', look: [0, 0], ...store.get('prefs', {}) };
-  if (!cleanName(prefs.name)) prefs.name = randomName(); // 처음 들어오면 무작위 이름 (입장 창 없음)
+  if (!cleanName(prefs.name)) prefs.name = randomName();
   store.set('prefs', prefs);
   let look = [...prefs.look];
 
@@ -47,11 +48,7 @@ export function createUI(cb) {
     const row = h('div', { class: 'swatches' });
     colors.forEach((c, i) => {
       const b = h('button', { type: 'button', class: 'swatch', style: `background:${css(c)}`, 'aria-label': `색 ${i + 1}` });
-      b.addEventListener('click', () => {
-        look[idx] = i;
-        syncSwatches();
-        cb.onLook?.(look); // 저장 전에도 바로 미리보기
-      });
+      b.addEventListener('click', () => { look[idx] = i; syncSwatches(); cb.onLook?.(look); });
       row.append(b);
     });
     swatchRows[idx] = row;
@@ -81,7 +78,7 @@ export function createUI(cb) {
   function closeProfile() {
     profileCard.hidden = true;
     look = [...prefs.look];
-    cb.onLook?.(look); // 저장하지 않았다면 원래 색으로 되돌림
+    cb.onLook?.(look);
   }
   saveBtn.addEventListener('click', () => {
     const name = cleanName(nameInput.value) || randomName();
@@ -93,7 +90,7 @@ export function createUI(cb) {
   cancelBtn.addEventListener('click', closeProfile);
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
 
-  // ── 상태줄 (기존 HUD 패널 안) ──
+  // ── 상태줄 (좌상단 패널 안) ──
   const statusRow = document.getElementById('status-row') || document.body.appendChild(h('div', { id: 'status-row' }));
   const connPill = h('span', { class: 'pill' });
   const massLine = h('span', { class: 'mass-line' });
@@ -121,7 +118,7 @@ export function createUI(cb) {
   }
   setInterval(renderStatus, 1000);
 
-  // ── 오른쪽 아래: 버튼 하나 → 부채꼴로 펼쳐지는 동작 (인사·감사·기도) ──
+  // ── 오른쪽 아래: 버튼 하나 → 부채꼴로 펼쳐지는 동작 (안녕·감사·기도) ──
   const FAN_R = 96;
   const emoteBtns = {};
   const fanDefs = [[STATE.GREET, '안녕', 98], [STATE.BOW, '감사', 135], [STATE.PRAY, '기도', 172]];
@@ -144,144 +141,120 @@ export function createUI(cb) {
     fanItems.forEach((b) => (b.tabIndex = open ? 0 : -1));
   }
   fanMain.addEventListener('click', () => toggleFan());
-  document.addEventListener('pointerdown', (e) => {
-    if (fan.classList.contains('open') && !fan.contains(e.target)) toggleFan(false);
-  });
 
-  // 촛불·대화/기도는 위쪽 패널로 옮김
-  const candleBtn = h('button', { type: 'button', hidden: true, onclick: () => cb.onCandle() }, '촛불');
-  const drawerBtn = h('button', { type: 'button', hidden: true, onclick: () => toggleDrawer() }, '대화·기도');
-  (document.querySelector('.controls-row') || document.body).append(candleBtn, drawerBtn);
-
-  // ── 서랍 ──
-  const chatLog = h('div', { class: 'log' });
-  const chatInput = h('input', { type: 'text', maxlength: 80, placeholder: '짧은 인사를 남겨요', autocomplete: 'off' });
-  const prayerList = h('div', { class: 'log' });
-  const prayerInput = h('input', { type: 'text', maxlength: 100, placeholder: '기도 제목을 익명으로 남겨요', autocomplete: 'off' });
-  const peopleList = h('div', { class: 'log' });
-  const panes = {
-    chat: h('div', { class: 'pane' }, chatLog, h('div', { class: 'compose' }, chatInput, h('button', { type: 'button', onclick: sendChat }, '보내기'))),
-    prayer: h('div', { class: 'pane' }, prayerList, h('div', { class: 'compose' }, prayerInput, h('button', { type: 'button', onclick: sendPrayer }, '남기기')),
-      h('p', { class: 'hint' }, '기도 제목은 이름 없이 올라가고 24시간 뒤 사라져요.')),
-    people: h('div', { class: 'pane' }, peopleList),
-    settings: h('div', { class: 'pane' },
-      toggle('quiet', '조용한 모드 (대화 숨기기)'),
-      toggle('hideOthers', '다른 사람 숨기기'),
-      toggle('labels', '이름표 보기'),
-      h('p', { class: 'hint' }, '마음이 많이 힘들 땐 자살예방상담전화 109(24시간)에 연락해 보세요. 이 공간은 전문 상담을 대신하지 않아요.')),
-  };
-  const tabNames = { chat: '대화', prayer: '기도', people: '사람', settings: '설정' };
-  const tabs = h('div', { class: 'tabs' });
-  Object.entries(tabNames).forEach(([k, label]) => tabs.append(h('button', { type: 'button', 'data-tab': k, onclick: () => showTab(k) }, label)));
-  const drawer = h('div', { id: 'drawer', hidden: true }, tabs, ...Object.values(panes));
-
+  // ── 우측 상단: 네모 4개 메뉴 (성가 + 설정) ──
+  const musicBtn = h('button', { type: 'button', class: 'primary', onclick: () => cb.onMusic?.() }, '성가 켜기');
   function toggle(key, label) {
     const box = h('input', { type: 'checkbox' });
     box.checked = !!settings[key];
     box.addEventListener('change', () => { settings[key] = box.checked; store.set('settings', settings); applySettings(); });
     return h('label', { class: 'toggle' }, box, h('span', {}, label));
   }
-  function applySettings() {
-    chatFloat.hidden = settings.quiet;
-    cb.onSettings?.({ ...settings });
-  }
-  function showTab(k) {
-    Object.entries(panes).forEach(([n, el]) => (el.hidden = n !== k));
-    [...tabs.children].forEach((b) => b.classList.toggle('on', b.dataset.tab === k));
-    if (k === 'people') renderPeople();
-  }
-  function toggleDrawer(force) {
-    drawer.hidden = force !== undefined ? !force : !drawer.hidden;
-    drawerBtn.classList.toggle('on', !drawer.hidden);
-    if (!drawer.hidden) showTab(tabs.querySelector('.on')?.dataset.tab || 'chat');
-  }
-  function sendChat() { const t = chatInput.value.trim(); if (t) { cb.onChat(t); chatInput.value = ''; } }
-  function sendPrayer() { const t = prayerInput.value.trim(); if (t) { cb.onPrayer(t); prayerInput.value = ''; } }
-  chatInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
-  prayerInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendPrayer(); });
+  function applySettings() { cb.onSettings?.({ ...settings }); }
+  const menuPanel = h('div', { id: 'menu-panel', hidden: true },
+    musicBtn,
+    toggle('quiet', '조용한 모드 (다른 사람 발소리·동작 소리 끄기)'),
+    toggle('hideOthers', '다른 사람 숨기기'),
+    toggle('labels', '이름표 보기'),
+    h('p', { class: 'hint' }, '마음이 많이 힘들 땐 자살예방상담전화 109(24시간)에 연락해 보세요. 이 공간은 전문 상담을 대신하지 않아요.'));
+  const menuBtn = h('button', { type: 'button', id: 'menu-btn', 'aria-label': '메뉴', 'aria-expanded': 'false' },
+    h('span', { class: 'grid4' }, h('i'), h('i'), h('i'), h('i')));
+  const toggleMenu = (force) => {
+    const open = force !== undefined ? force : menuPanel.hidden;
+    menuPanel.hidden = !open;
+    menuBtn.classList.toggle('on', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+  };
+  menuBtn.addEventListener('click', () => toggleMenu());
 
-  // ── 채팅 오버레이 / 토스트 / 위기 안내 ──
-  const chatFloat = h('div', { id: 'chat-float' });
+  document.addEventListener('pointerdown', (e) => {
+    if (fan.classList.contains('open') && !fan.contains(e.target)) toggleFan(false);
+    if (!menuPanel.hidden && !menuPanel.contains(e.target) && !menuBtn.contains(e.target)) toggleMenu(false);
+  });
+
+  // ── 촛대 기도문 창 ──
+  const candleText = h('textarea', { rows: 5, maxlength: 200, placeholder: '기도문을 적어 주세요', autocomplete: 'off' });
+  const candleTitle = h('h1', {});
+  const candleActions = h('div', { class: 'compose' });
+  const candleDlg = h('div', { id: 'candle-dlg', hidden: true },
+    h('div', { class: 'join-card' },
+      candleTitle,
+      h('p', { class: 'sub' }, '촛불을 누른 다른 분들께 보여요. 이름은 보이지 않아요. 개인정보는 적지 말아 주세요.'),
+      candleText, candleActions));
+  function openCandle({ mode, slot, text }) {
+    candleText.value = text || '';
+    candleActions.replaceChildren();
+    const closeBtn = h('button', { type: 'button', onclick: () => (candleDlg.hidden = true) }, '닫기');
+    const submit = (label) => h('button', {
+      type: 'button', class: 'primary',
+      onclick: () => {
+        const t = candleText.value.trim();
+        if (!t) { toast('기도문을 적어 주세요.'); return; }
+        candleDlg.hidden = true;
+        cb.onLight?.(slot, t);
+      },
+    }, label);
+    if (mode === 'mine') {
+      candleTitle.textContent = '내 촛불';
+      candleActions.append(submit('수정하기'),
+        h('button', { type: 'button', onclick: () => { candleDlg.hidden = true; cb.onSnuff?.(slot); } }, '촛불 끄기'), closeBtn);
+    } else {
+      candleTitle.textContent = '촛불을 켜고 기도해요';
+      candleActions.append(submit('기도하기'), closeBtn);
+    }
+    candleDlg.hidden = false;
+    setTimeout(() => candleText.focus(), 0);
+  }
+
+  // ── 토스트 / 위기 안내 / 접속 불가 ──
   const toasts = h('div', { id: 'toasts' });
   const careBox = h('div', { id: 'care', hidden: true });
-
-  function addLine(container, el, max) {
-    container.append(el);
-    while (container.children.length > max) container.firstChild.remove();
-    container.scrollTop = container.scrollHeight;
+  function toast(msg) {
+    const t = h('div', { class: 'toast' }, msg);
+    toasts.append(t);
+    setTimeout(() => t.remove(), 4500);
   }
 
-  let peopleCache = [];
-  function renderPeople() {
-    peopleList.replaceChildren();
-    if (!peopleCache.length) peopleList.append(h('p', { class: 'hint' }, '지금은 나 혼자예요.'));
-    peopleCache.forEach((p) => {
-      peopleList.append(h('div', { class: 'person' },
-        h('span', {}, p.name + (p.blocked ? ' (차단됨)' : '')),
-        h('span', { class: 'person-actions' },
-          h('button', { type: 'button', onclick: () => { cb.onBlock(p.id, !p.blocked); } }, p.blocked ? '해제' : '차단'),
-          h('button', { type: 'button', onclick: () => { cb.onReport(p.id); } }, '신고'))));
-    });
-  }
-
-  document.body.append(profileCard, fan, drawer, chatFloat, toasts, careBox);
-  showTab('chat');
+  document.body.append(profileCard, candleDlg, fan, menuBtn, menuPanel, toasts, careBox);
   applySettings();
 
   return {
     settings,
     openProfile,
-    // 서버가 정한 값(이름 필터·대기시간)으로 내 정보를 되돌릴 때
-    setProfile({ name, look: lk }) {
+    openCandle,
+    toast,
+    setProfile({ name, look: lk }) { // 서버가 정한 값(이름 필터·대기시간)으로 내 정보를 되돌릴 때
       prefs = { name, look: [...lk] };
       look = [...lk];
       store.set('prefs', prefs);
     },
+    setMusic(on) {
+      musicBtn.textContent = on ? '성가 끄기' : '성가 켜기';
+      musicBtn.classList.toggle('on', on);
+    },
     onJoined() {
       fan.hidden = false;
-      candleBtn.hidden = false;
-      drawerBtn.hidden = false;
       careBox.hidden = true;
       if (!store.get('nameHintShown', false)) {
         store.set('nameHintShown', true);
-        this.toast('머리 위 이름표를 누르면 이름과 스카프를 바꿀 수 있어요.');
+        toast('머리 위 이름표를 누르면 이름과 스카프를 바꿀 수 있어요.');
       }
     },
     showFull(msg, onRetry) {
-      careBox.replaceChildren(h('div', { class: 'care-card' }, h('p', {}, msg),
+      careBox.replaceChildren(h('div', { class: 'care-card' }, h('p', {  }, msg),
         h('button', { type: 'button', class: 'primary', onclick: () => { careBox.hidden = true; onRetry?.(); } }, '다시 시도')));
       careBox.hidden = false;
     },
-    setConn(s) {
-      conn = s;
-      renderStatus();
-    },
+    setConn(s) { conn = s; renderStatus(); },
     setStat(s) {
       stat = { ...stat, ...s };
-      if (stat.level >= 2 && !levelToasted) { levelToasted = true; this.toast('지금은 접속이 많아 다른 분들의 움직임이 잠시 멈춰 보여요.'); }
+      if (stat.level >= 2 && !levelToasted) { levelToasted = true; toast('지금은 접속이 많아 다른 분들의 움직임이 잠시 멈춰 보여요.'); }
       if (stat.level < 2) levelToasted = false;
       renderStatus();
     },
     setMass(m) { mass = m; renderStatus(); },
     setServerTime(t) { timeOffset = t - Date.now(); },
     setEmoteActive(st) { Object.entries(emoteBtns).forEach(([k, b]) => b.classList.toggle('on', Number(k) === st)); },
-    setRoster(list) { peopleCache = list; if (!panes.people.hidden && !drawer.hidden) renderPeople(); },
-    addChat(name, text, mine) {
-      const line = () => h('div', { class: 'line' + (mine ? ' mine' : '') }, h('b', {}, name), ' ', text);
-      addLine(chatLog, line(), 100);
-      if (!settings.quiet) {
-        const f = line();
-        addLine(chatFloat, f, 4);
-        setTimeout(() => f.remove(), 12000);
-      }
-    },
-    setPrayers(list) { prayerList.replaceChildren(); list.forEach((p) => this.addPrayer(p)); },
-    addPrayer(p) { addLine(prayerList, h('div', { class: 'line' }, p.text), 60); },
-    toast(msg) {
-      const t = h('div', { class: 'toast' }, msg);
-      toasts.append(t);
-      setTimeout(() => t.remove(), 4500);
-    },
     showCare(msg) {
       careBox.replaceChildren(h('div', { class: 'care-card' }, h('p', {}, msg), h('button', { type: 'button', class: 'primary', onclick: () => (careBox.hidden = true) }, '확인')));
       careBox.hidden = false;

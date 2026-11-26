@@ -270,3 +270,78 @@ export function createCathedralMaterials() {
     goldMat: new THREE.MeshStandardMaterial({ color: 0xdcb13c, metalness: 0.72, roughness: 0.25 }),
   };
 }
+
+// 벽 무늬: 짙은 붉은 바탕에 금빛 마름모 격자 (뒷벽·벽 아랫부분에 사용)
+export function createOrnamentTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#4a1519';
+  ctx.fillRect(0, 0, 256, 256);
+  const s = 128;
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 2; j++) {
+      const cx = i * s + s / 2;
+      const cy = j * s + s / 2;
+      const rh = (r) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy);
+        ctx.closePath();
+      };
+      ctx.strokeStyle = 'rgba(222,178,70,0.9)'; ctx.lineWidth = 3; rh(58); ctx.stroke();
+      ctx.strokeStyle = 'rgba(222,178,70,0.55)'; ctx.lineWidth = 2; rh(38); ctx.stroke();
+      ctx.fillStyle = '#e0b440';
+      ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.fill();
+      [[-24, 0], [24, 0], [0, -24], [0, 24]].forEach(([ox, oy]) => {
+        ctx.beginPath(); ctx.arc(cx + ox, cy + oy, 4, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// 뒷벽 장미창 (원형 스테인드글라스)
+export function createRoseWindowTexture() {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const c = S / 2;
+  const pal = ['#1d4ed8', '#b91c1c', '#f59e0b', '#047857'];
+  const wedge = (a0, a1, r0, r1, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(c, c, r1, a0, a1, false);
+    ctx.arc(c, c, r0, a1, a0, true);
+    ctx.closePath();
+    ctx.fill();
+  };
+  for (let k = 0; k < 12; k++) {
+    const a0 = (k / 12) * Math.PI * 2;
+    const a1 = ((k + 1) / 12) * Math.PI * 2;
+    wedge(a0, a1, 150, 250, pal[k % 4]);
+    wedge(a0, a1, 70, 150, pal[(k + 2) % 4]);
+  }
+  for (let k = 0; k < 6; k++) wedge((k / 6) * Math.PI * 2, ((k + 1) / 6) * Math.PI * 2, 0, 70, k % 2 ? '#fde68a' : '#fb923c');
+  ctx.strokeStyle = 'rgba(20,16,14,0.85)';
+  ctx.lineWidth = 6;
+  [70, 150, 245].forEach((r) => { ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.stroke(); });
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * 70, c + Math.sin(a) * 70);
+    ctx.lineTo(c + Math.cos(a) * 250, c + Math.sin(a) * 250);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

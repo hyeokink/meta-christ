@@ -68,32 +68,34 @@ try {
   await D.open; await sleep(200);
   check('정원 초과(MAX_TOTAL=3) 시 full', !!D.has('full'));
 
-  A.send({ t: 'chat', text: '안녕하세요' }); await sleep(100);
-  check('채팅이 같은 방에 전달', B.json.some((m) => m.t === 'chat' && m.text === '안녕하세요'));
+  A.send({ t: 'light', s: 3, text: '모두 평안하기를. 가족이 건강하길' }); await sleep(150);
+  check('촛불+기도문이 모든 접속자에게 전달', B.json.some((m) => m.t === 'candle' && m.s === 3 && m.text.startsWith('모두')) && C.json.some((m) => m.t === 'candle' && m.s === 3) && A.json.some((m) => m.t === 'mine' && m.s === 3));
 
   await sleep(1600);
-  A.send({ t: 'chat', text: 'www.spam.com 놀러오세요' }); await sleep(100);
-  check('링크 채팅 차단', !B.json.some((m) => m.t === 'chat' && m.text.includes('spam')) && !!A.has('notice'));
+  A.send({ t: 'light', s: 5, text: '두 번째 초' }); await sleep(100);
+  check('촛불은 한 사람당 한 개', !B.json.some((m) => m.t === 'candle' && m.s === 5));
+
+  B.send({ t: 'light', s: 3, text: '내가 덮어쓰기' }); await sleep(100);
+  check('남이 켠 초에는 켤 수 없음', !B.json.some((m) => m.t === 'candle' && m.text === '내가 덮어쓰기'));
+
+  A.send({ t: 'light', s: 3, text: '고쳐 쓴 기도문' }); await sleep(100);
+  check('내 초의 기도문 수정', B.json.some((m) => m.t === 'candle' && m.s === 3 && m.text === '고쳐 쓴 기도문'));
+
+  A.send({ t: 'snuff', s: 3 }); await sleep(100);
+  check('촛불 끄기 → 모두에게 꺼짐 전달', B.json.some((m) => m.t === 'candleOff' && m.s === 3) && A.json.some((m) => m.t === 'mine' && m.s === -1));
+
+  B.send({ t: 'light', s: 3, text: '이제 내가 켬' }); await sleep(100);
+  check('꺼진 초는 다른 사람이 다시 켤 수 있음', A.json.some((m) => m.t === 'candle' && m.s === 3 && m.text === '이제 내가 켬'));
 
   await sleep(1600);
-  A.send({ t: 'chat', text: '죽고 싶어요' }); await sleep(100);
-  check('위기 문구는 공개하지 않고 본인에게 안내', !B.json.some((m) => m.t === 'chat' && m.text.includes('죽고')) && !!A.has('care'));
+  A.send({ t: 'light', s: 7, text: '죽고 싶어요' }); await sleep(100);
+  check('위기 문구는 공개하지 않고 본인에게 안내', !B.json.some((m) => m.t === 'candle' && m.s === 7) && !!A.has('care'));
 
-  A.send({ t: 'candle' }); await sleep(150);
-  check('촛불이 모든 접속자에게 전달', B.json.some((m) => m.t === 'candle') && C.json.some((m) => m.t === 'candle'));
-  const nBefore = A.json.filter((m) => m.t === 'notice').length;
-  A.send({ t: 'candle' }); await sleep(100);
-  check('촛불 재사용 대기시간', A.json.filter((m) => m.t === 'notice').length > nBefore && B.json.filter((m) => m.t === 'candle').length === 1);
-
-  A.send({ t: 'prayer', text: '모두 평안하기를' }); await sleep(100);
-  check('기도 제목 전역 전달(익명)', B.json.some((m) => m.t === 'prayer' && m.p.text === '모두 평안하기를' && !m.p.n));
+  A.send({ t: 'light', s: 8, text: 'www.spam.com 놀러오세요' }); await sleep(100);
+  check('링크 기도문 차단', !B.json.some((m) => m.t === 'candle' && m.s === 8));
 
   A.send({ t: 'profile', name: '새 이름', look: [2, 1] }); await sleep(100);
   check('이름·스카프 변경이 같은 방에 전달', B.json.some((m) => m.t === 'profile' && m.p.name === '새 이름' && m.p.look[0] === 2));
-
-  for (const x of [B, C]) x.send({ t: 'report', id: A.id });
-  await sleep(100);
-  check('신고 접수 알림', !!B.has('notice'));
 
   C.ws.close(); await sleep(200);
   check('퇴장 시 left 전달', A.json.some((m) => m.t === 'left' && m.id === C.id));

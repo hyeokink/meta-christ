@@ -35,17 +35,10 @@ export const config = {
   bandwidthOverhead: num('BANDWIDTH_OVERHEAD', 1.5), // TLS/TCP 헤더 보정 계수
 
   // 상호작용 제한
-  chatMax: 80,
-  prayerMax: 100,
-  chatCooldownMs: 1500,
-  prayerCooldownMs: 30_000,
-  candleCooldownMs: 10 * 60_000,
-  candleTtlMs: 24 * 3600_000,
-  candleSlots: 120,
-  prayerTtlMs: 24 * 3600_000,
-  prayerKeep: 50,
-  reportMuteThreshold: 3,
-  muteMs: 10 * 60_000,
+  prayerMax: 200, // 촛불 기도문 최대 글자 수
+  candleCooldownMs: 1500, // 촛불 켜기/수정 연타 방지 (꺼진 뒤 바로 다시 켤 수 있음)
+  candleTtlMs: 24 * 3600_000, // 켠 촛불은 24시간 뒤 자동으로 꺼짐
+  candleSlots: 40, // 촛대 수 (client/world.js 의 SLOTS 와 같아야 함)
 
   // 저장 (Upstash 명령 수 절약: 5분마다 JSON 한 덩어리만 저장)
   persistEveryMs: num('PERSIST_EVERY_SEC', 300) * 1000,

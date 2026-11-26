@@ -5,7 +5,14 @@
 export const BOUNDS = { minX: -11.5, maxX: 11.5, minZ: -28, maxZ: 29 };
 export const MAX_SPEED = 7.8;
 
-export const STATE = { IDLE: 0, WALK: 1, SIT: 2, KNEEL: 3, PRAY: 4 };
+// GREET(인사)·BOW(감사)는 보내는 쪽이 잠깐 유지했다가 IDLE 로 돌아옵니다. PRAY 는 움직일 때까지 유지.
+export const STATE = { IDLE: 0, WALK: 1, SIT: 2, KNEEL: 3, PRAY: 4, GREET: 5, BOW: 6 };
+
+// 처음 입장할 때 무작위로 붙는 이름 (본인이 이름표를 눌러 바꿀 수 있음, 최대 10자)
+export const DEFAULT_NAMES = [
+  '조용한 신자', '신실한 신자', '신자', '평온한 신자', '따뜻한 신자',
+  '겸손한 신자', '감사하는 신자', '기도하는 신자', '고요한 순례자', '길 위의 순례자',
+];
 export const OP = { MOVE: 1, SNAP: 2 };
 
 const Q = 100; // 좌표 0.01 단위 (Int16)

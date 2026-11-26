@@ -57,6 +57,9 @@ try {
   check('가까운 B 가 A 의 이동 수신', B.snaps.some((s) => s.updates.some((u) => u.id === A.id && Math.abs(u.x - 1) < 0.02)));
   check('먼 C 는 A 의 이동을 받지 않음', !C.snaps.some((s) => s.updates.some((u) => u.id === A.id)));
 
+  A.move(1, 15.5, STATE.GREET); await sleep(150);
+  check('인사 동작 상태가 가까운 사람에게 전달', B.snaps.some((s) => s.updates.some((u) => u.id === A.id && u.st === STATE.GREET)));
+
   A.move(-10, -25); await sleep(150); // 순간이동 시도 → 속도 제한으로 잘려야 함
   const tele = B.snaps.flatMap((s) => s.updates).filter((u) => u.id === A.id).pop();
   check('순간이동은 속도 제한으로 차단', tele && tele.z > 10, JSON.stringify(tele));
@@ -84,6 +87,9 @@ try {
 
   A.send({ t: 'prayer', text: '모두 평안하기를' }); await sleep(100);
   check('기도 제목 전역 전달(익명)', B.json.some((m) => m.t === 'prayer' && m.p.text === '모두 평안하기를' && !m.p.n));
+
+  A.send({ t: 'profile', name: '새 이름', look: [2, 1] }); await sleep(100);
+  check('이름·스카프 변경이 같은 방에 전달', B.json.some((m) => m.t === 'profile' && m.p.name === '새 이름' && m.p.look[0] === 2));
 
   for (const x of [B, C]) x.send({ t: 'report', id: A.id });
   await sleep(100);

@@ -8,7 +8,7 @@ import { createStore } from './store.js';
 import { createBus } from './bus.js';
 import { getMassState } from './mass.js';
 import { sanitizeName, sanitizeLook, cleanText, isCrisis } from './moderation.js';
-import { BOUNDS, MAX_SPEED, STATE, OP, decodeMove, encodeSnapshot } from '../client/shared/protocol.js';
+import { BOUNDS, MAX_SPEED, STATE, OP, DEFAULT_NAMES, decodeMove, encodeSnapshot } from '../client/shared/protocol.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIR = path.resolve(__dirname, '../client');
@@ -106,7 +106,7 @@ class Player {
     this.lastMoveAt = Date.now(); this.dirty = false; this.moved = false; this.rescan = false;
     this.interest = new Set(); this.room = null; this.alive = true;
     this.tokens = 40; this.tokAt = Date.now(); this.strikes = 0;
-    this.lastChatAt = 0; this.lastCandleAt = 0; this.lastPrayerAt = 0;
+    this.lastChatAt = 0; this.lastCandleAt = 0; this.lastPrayerAt = 0; this.lastProfileAt = 0;
     this.mutedUntil = 0; this.reportsBy = new Map();
   }
 }
@@ -226,7 +226,7 @@ function onJoin(p, m) {
     return;
   }
   p.id = id;
-  p.name = sanitizeName(m.name) || `순례자${100 + (id % 900)}`;
+  p.name = sanitizeName(m.name) || DEFAULT_NAMES[id % DEFAULT_NAMES.length];
   p.look = sanitizeLook(m.look);
   p.x = clamp(Number.isFinite(m.x) ? m.x : 0, BOUNDS.minX, BOUNDS.maxX);
   p.z = clamp(Number.isFinite(m.z) ? m.z : 16, BOUNDS.minZ, BOUNDS.maxZ);
@@ -270,7 +270,7 @@ function onJoin(p, m) {
 
 function onMove(p, v) {
   let { x, z, ry, st } = decodeMove(v);
-  if (st > STATE.PRAY) return;
+  if (st > STATE.BOW) return;
   const now = Date.now();
   const dt = clamp((now - p.lastMoveAt) / 1000, 0.02, 1.5);
   p.lastMoveAt = now;
@@ -293,6 +293,24 @@ function onMove(p, v) {
     p.dirty = true;
     if (moved) p.moved = true;
   }
+}
+
+// 이름표/스카프·머리색 변경. 결과는 본인 포함 같은 방 모두에게 알려서 서버 값이 기준이 되게 합니다.
+function onProfile(p, m) {
+  const now = Date.now();
+  if (now - p.lastProfileAt < 3000) {
+    notice(p, '잠시 뒤에 다시 바꿀 수 있어요.');
+    return sendJSON(p, { t: 'profile', p: pub(p) }); // 본인 화면을 서버 값으로 되돌림
+  }
+  const name = sanitizeName(m.name);
+  if (!name) {
+    notice(p, '사용할 수 없는 이름이에요.');
+    return sendJSON(p, { t: 'profile', p: pub(p) });
+  }
+  p.lastProfileAt = now;
+  p.name = name;
+  p.look = sanitizeLook(m.look);
+  broadcastRoom(p.room, { t: 'profile', p: pub(p) });
 }
 
 function care(p) { sendJSON(p, { t: 'care', msg: cfg.careMessage }); }
@@ -383,6 +401,7 @@ function handleMessage(p, data, isBinary) {
     case 'prayer': return onPrayer(p, m);
     case 'candle': return onCandle(p);
     case 'report': return onReport(p, m);
+    case 'profile': return onProfile(p, m);
     default: // 'hb' 등은 무시 (연결 유지용)
   }
 }

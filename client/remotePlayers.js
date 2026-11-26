@@ -37,6 +37,22 @@ export class RemotePlayers {
     this._vis(p);
   }
 
+  // 이름·스카프·머리색이 바뀌면 아바타만 새로 만들고 위치/표시 상태는 그대로 둠
+  updateProfile(info) {
+    const p = this.map.get(info.id);
+    if (!p) { this.add(info); return; }
+    const old = p.av;
+    const av = createLiteAvatar(info.look, info.name);
+    av.group.position.copy(old.group.position);
+    av.group.rotation.y = old.group.rotation.y;
+    this.scene.remove(old.group);
+    disposeLiteAvatar(old);
+    this.scene.add(av.group);
+    p.av = av;
+    p.name = info.name;
+    this._vis(p);
+  }
+
   remove(id) {
     const p = this.map.get(id);
     if (!p) return;
@@ -107,7 +123,7 @@ export class RemotePlayers {
         resetPose(p.pose);
         y = applyWalk(p.av.parts, p.cycle);
       } else {
-        y = updatePose(p.av.parts, p.pose, p.st, dt) + Math.sin(time * 2.5 + p.id) * 0.012;
+        y = updatePose(p.av.parts, p.pose, p.st, dt); // 서 있을 때는 바닥에 딱 붙어 있게 (둥실거림 없음)
       }
       g.position.set(p.x, y, p.z);
       g.rotation.y = p.ry;

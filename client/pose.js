@@ -1,35 +1,64 @@
-// 포즈 공용 모듈. parts 는 { headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot }.
+// 포즈 공용 모듈.
+// parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, eyes, eyeShines }
+//  - upper: 허리에서 숙이는 상체 그룹 (몸통·머리·팔이 들어 있음)
+//  - eyes: 눈 메시 배열 (userData.openY 가 뜬 상태의 세로 크기)
 import { STATE } from './shared/protocol.js';
 
-export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0 });
-export const resetPose = (ps) => { ps.sit = 0; ps.kneel = 0; ps.pray = 0; };
+const ARM_X = 0.22; // 어깨 피벗의 기본 x (avatar.js / avatarLite.js 와 같은 값)
+
+export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0 });
+export const resetPose = (ps) => {
+  ps.sit = 0; ps.kneel = 0; ps.pray = 0; ps.greet = 0; ps.bow = 0; ps.closed = 0;
+};
 
 const ease = (cur, target, dt) => cur + (target - cur) * Math.min(1, dt * 10);
+
+// 눈 감기: c = 0(뜸) ~ 1(감음)
+function setEyes(parts, c) {
+  if (!parts.eyes) return;
+  const f = 1 - 0.88 * c;
+  for (const e of parts.eyes) e.scale.y = e.userData.openY * f;
+  if (parts.eyeShines) for (const s of parts.eyeShines) s.visible = c < 0.5;
+}
 
 // 정지 상태에서 호출. 반환값은 몸 전체의 높이 보정(y).
 export function updatePose(parts, ps, st, dt) {
   const k = Math.min(1, dt * 8);
-  ps.sit += ((st === STATE.SIT ? 1 : 0) - ps.sit) * k;
-  ps.kneel += ((st === STATE.KNEEL ? 1 : 0) - ps.kneel) * k;
-  ps.pray += ((st === STATE.PRAY ? 1 : 0) - ps.pray) * k;
+  const to = (key, on) => { ps[key] += ((on ? 1 : 0) - ps[key]) * k; };
+  to('sit', st === STATE.SIT);
+  to('kneel', st === STATE.KNEEL);
+  to('pray', st === STATE.PRAY);
+  to('greet', st === STATE.GREET);
+  to('bow', st === STATE.BOW);
+  to('closed', st === STATE.PRAY);
 
+  const hands = Math.min(1, ps.pray + ps.greet); // 두 손 모으기 (인사·기도 공통)
   const legs = ps.sit * -1.3 + ps.kneel * 1.2;
-  const arms = ps.sit * -0.55 + ps.kneel * -0.2 + ps.pray * -1.15;
-  const armZ = ps.pray * 0.35; // 두 손을 가운데로 모으기
-  const head = ps.pray * 0.3 + ps.kneel * 0.15; // 고개 숙이기
+  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * -1.2 + ps.bow * -0.95;
+  const armsZ = hands * 0.33 + ps.bow * 0.04;
+  const armPivotX = ARM_X - hands * 0.11; // 손이 가슴 앞 가운데서 만나도록 어깨 피벗을 안쪽으로
+  const waist = ps.bow * 0.95 + ps.greet * 0.22 + ps.pray * 0.1; // 허리 숙임
+  const head = ps.pray * 0.4 + ps.greet * 0.45 + ps.bow * 0.15 + ps.kneel * 0.15; // 고개 숙임
 
   parts.leftLegPivot.rotation.x = ease(parts.leftLegPivot.rotation.x, legs, dt);
   parts.rightLegPivot.rotation.x = ease(parts.rightLegPivot.rotation.x, legs, dt);
-  parts.leftArmPivot.rotation.x = ease(parts.leftArmPivot.rotation.x, arms, dt);
-  parts.rightArmPivot.rotation.x = ease(parts.rightArmPivot.rotation.x, arms, dt);
-  parts.leftArmPivot.rotation.z = ease(parts.leftArmPivot.rotation.z, armZ, dt);
-  parts.rightArmPivot.rotation.z = ease(parts.rightArmPivot.rotation.z, -armZ, dt);
+  parts.leftArmPivot.rotation.x = ease(parts.leftArmPivot.rotation.x, armsX, dt);
+  parts.rightArmPivot.rotation.x = ease(parts.rightArmPivot.rotation.x, armsX, dt);
+  parts.leftArmPivot.rotation.z = ease(parts.leftArmPivot.rotation.z, armsZ, dt);
+  parts.rightArmPivot.rotation.z = ease(parts.rightArmPivot.rotation.z, -armsZ, dt);
+  parts.leftArmPivot.position.x = ease(parts.leftArmPivot.position.x, -armPivotX, dt);
+  parts.rightArmPivot.position.x = ease(parts.rightArmPivot.position.x, armPivotX, dt);
   parts.headGroup.rotation.x = ease(parts.headGroup.rotation.x, head, dt);
+  parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);
+  setEyes(parts, ps.closed);
 
   return ps.sit * 0.06 + ps.kneel * -0.26;
 }
 
-// 걷는 중 호출. 반환값은 몸의 위아래 흔들림(y).
+// 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하).
+// 다리를 벌릴수록 엉덩이가 낮아지므로 그만큼 내려서 발이 바닥에서 뜨지 않게 합니다.
+// (0.13 은 신발 모양까지 감안해 발바닥이 바닥에 맞도록 실측해 정한 값)
+const WALK_DROP = 0.13;
 export function applyWalk(parts, cycle) {
   const swing = Math.sin(cycle) * 0.72;
   parts.leftLegPivot.rotation.x = swing;
@@ -38,6 +67,10 @@ export function applyWalk(parts, cycle) {
   parts.rightArmPivot.rotation.x = swing * 0.85;
   parts.leftArmPivot.rotation.z *= 0.7;
   parts.rightArmPivot.rotation.z *= 0.7;
+  parts.leftArmPivot.position.x += (-ARM_X - parts.leftArmPivot.position.x) * 0.3;
+  parts.rightArmPivot.position.x += (ARM_X - parts.rightArmPivot.position.x) * 0.3;
   parts.headGroup.rotation.x *= 0.7;
-  return Math.abs(Math.sin(cycle)) * 0.09;
+  parts.upper.rotation.x *= 0.7;
+  setEyes(parts, 0);
+  return -(1 - Math.cos(swing)) * WALK_DROP;
 }

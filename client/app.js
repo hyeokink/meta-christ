@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CATHEDRAL_BOUNDS, createCathedral } from './cathedral.js';
-import { createAvatar } from './avatar.js?v=6';
+import { createAvatar } from './avatar.js?v=7';
 import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleShelves } from './candles.js';
 import { createUI } from './ui.js';
-import { SCARF_COLORS, HAIR_COLORS } from './avatarLite.js';
+import { SCARF_COLORS, HAIR_COLORS, makeLabel } from './avatarLite.js';
 import { BOUNDS, STATE } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk } from './pose.js';
 
@@ -63,6 +63,19 @@ const AVATAR_PIVOT_Y = 1.05;
 kidAvatar.position.copy(startAvatarPos);
 scene.add(kidAvatar);
 
+// 내 머리 위 이름표 (누르면 이름·스카프 창이 열림)
+let selfLabel = null;
+const SELF_LABEL_Y = 1.78;
+function setSelfLabel(name) {
+  if (selfLabel) {
+    kidAvatar.remove(selfLabel);
+    selfLabel.material.map.dispose();
+    selfLabel.material.dispose();
+  }
+  selfLabel = makeLabel(name);
+  kidAvatar.add(selfLabel);
+}
+
 let prevAvatarPos = kidAvatar.position.clone();
 camera.position.set(kidAvatar.position.x, 2.2, kidAvatar.position.z + 4.2);
 controls.target.set(kidAvatar.position.x, AVATAR_PIVOT_Y, kidAvatar.position.z);
@@ -92,26 +105,31 @@ function ensureAudioCtx() {
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
 
-function playAnimalCrossingFootstep(stepIndex) {
+// 걸을 때 나는 작은 '뽁' 소리 (물방울 터지듯 짧게 올라가는 음). 발마다 음높이를 살짝 달리함
+function playPopFootstep(stepIndex) {
   try {
     ensureAudioCtx();
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = 'triangle';
-    const baseFreq = stepIndex % 2 === 0 ? 440 : 495;
+    osc.type = 'sine';
+    const baseFreq = stepIndex % 2 === 0 ? 400 : 450;
     osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(165, now + 0.065);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.1, now + 0.04);
 
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
 
     osc.connect(gain);
     gain.connect(audioCtx.destination);
     osc.start(now);
-    osc.stop(now + 0.08);
+    osc.stop(now + 0.09);
   } catch (e) {}
 }
+// 어떤 첫 터치/키 입력에서도 소리가 풀리도록 (모바일 브라우저는 사용자 입력 뒤에만 소리를 허용)
+['pointerdown', 'touchend', 'keydown'].forEach((ev) =>
+  window.addEventListener(ev, ensureAudioCtx, { passive: true }));
 
 let isPlaying = false;
 let loopTimer = null;
@@ -271,6 +289,22 @@ function intersectFloor(clientX, clientY) {
   return null;
 }
 
+// 이름표는 손가락으로 누르기 작으므로, 화면에 투영한 위치 주변을 넉넉하게 눌림 영역으로 씀
+const labelWorld = new THREE.Vector3();
+function hitSelfLabel(clientX, clientY) {
+  if (!selfLabel) return false;
+  selfLabel.getWorldPosition(labelWorld);
+  const dist = camera.position.distanceTo(labelWorld);
+  labelWorld.project(camera);
+  if (labelWorld.z > 1) return false;
+  const sx = (labelWorld.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-labelWorld.y * 0.5 + 0.5) * window.innerHeight;
+  const ppu = window.innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  const halfW = Math.max(0.65 * ppu, 50) + 8;
+  const halfH = Math.max(0.2 * ppu, 22) + 8;
+  return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - sy) <= halfH;
+}
+
 let pointerDownPos = { x: 0, y: 0 };
 renderer.domElement.addEventListener('pointerdown', (e) => {
   pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -279,6 +313,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   if (moveDist < 10) {
     ensureAudioCtx();
+    if (hitSelfLabel(e.clientX, e.clientY)) { ui.openProfile(); return; }
     const hit = intersectFloor(e.clientX, e.clientY);
     if (hit) tapTarget = hit;
   }
@@ -303,6 +338,8 @@ let emote = 0;
 let joined = false;
 let selfId = 0;
 let myLook = [0, 0];
+let myName = '';
+let emoteEnd = 0; // 인사·감사는 이 시각(ms)까지만 유지
 let sendHz = 5;
 let sendAcc = 0;
 let lastSent = { x: 1e9, z: 1e9, ry: 1e9, st: -1 };
@@ -314,12 +351,24 @@ function applyLook(look) {
 
 const ui = createUI({
   onLook: applyLook,
-  onJoin: ({ name, look }) => {
+  onProfile: ({ name, look }) => {
+    myName = name;
     myLook = look;
     applyLook(look);
-    net.connect(() => ({ name, look: myLook, x: kidAvatar.position.x, z: kidAvatar.position.z }));
+    setSelfLabel(name);
+    net.sendJSON({ t: 'profile', name, look });
   },
-  onEmote: (st) => { emote = emote === st ? 0 : st; ui.setEmoteActive(emote); },
+  onEmote: (st) => {
+    tapTarget = null;
+    cursorGroundTarget = null;
+    if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
+    else {
+      emote = st;
+      // 인사·감사는 잠깐 하고 돌아옴, 기도는 움직이거나 다른 동작을 할 때까지 유지
+      emoteEnd = st === STATE.GREET ? performance.now() + 1900 : st === STATE.BOW ? performance.now() + 2300 : 0;
+    }
+    ui.setEmoteActive(emote);
+  },
   onChat: (text) => net.sendJSON({ t: 'chat', text }),
   onPrayer: (text) => net.sendJSON({ t: 'prayer', text }),
   onCandle: () => net.sendJSON({ t: 'candle' }),
@@ -327,7 +376,14 @@ const ui = createUI({
   onBlock: (id, on) => { remote.setBlocked(id, on); ui.setRoster(remote.list()); },
   onSettings: (s) => { remote.setHiddenAll(s.hideOthers); remote.setLabels(s.labels); },
 });
-applyLook(ui.initialLook);
+myName = ui.initialName;
+myLook = [...ui.initialLook];
+applyLook(myLook);
+setSelfLabel(myName);
+
+// 입장 창 없이 바로 접속 (이름은 처음엔 무작위, 이후엔 이름표를 눌러 변경)
+const startConnect = () =>
+  net.connect(() => ({ name: myName, look: myLook, x: kidAvatar.position.x, z: kidAvatar.position.z }));
 
 net.on('status', (s) => ui.setConn(s));
 net.on('welcome', (m) => {
@@ -343,11 +399,21 @@ net.on('welcome', (m) => {
   ui.setStat(m.stat);
   ui.setServerTime(m.serverTime);
   ui.setRoster(remote.list());
-  ui.hideJoin();
+  ui.onJoined();
   lastSent = { x: 1e9, z: 1e9, ry: 1e9, st: -1 }; // 재접속 후에도 현재 위치를 다시 알림
 });
 net.on('disconnected', () => { joined = false; });
 net.on('joined', (m) => { remote.add(m.p); ui.setRoster(remote.list()); });
+net.on('profile', (m) => {
+  if (m.p.id === selfId) { // 서버가 확정한 값이 기준 (이름 필터·대기시간에 걸리면 되돌아옴)
+    if (m.p.name !== myName) { myName = m.p.name; setSelfLabel(myName); }
+    if (m.p.look[0] !== myLook[0] || m.p.look[1] !== myLook[1]) { myLook = m.p.look; applyLook(myLook); }
+    ui.setProfile({ name: myName, look: myLook });
+  } else {
+    remote.updateProfile(m.p);
+    ui.setRoster(remote.list());
+  }
+});
 net.on('left', (m) => { remote.remove(m.id); ui.setRoster(remote.list()); });
 net.on('snap', (s) => remote.applySnapshot(s));
 net.on('chat', (m) => { if (!remote.blocked.has(m.id)) ui.addChat(m.n, m.text, m.id === selfId); });
@@ -360,11 +426,11 @@ net.on('notice', (m) => ui.toast(m.msg));
 net.on('care', (m) => ui.showCare(m.msg));
 net.on('muted', () => ui.toast('여러 분의 신고로 잠시 대화가 제한되었어요.'));
 net.on('full', (m) => {
-  ui.showJoin();
-  ui.showJoinError(m.reason === 'budget'
+  ui.showFull(m.reason === 'budget'
     ? '이번 달 방문이 많아 잠시 문을 닫았어요. 다음 달에 다시 만나요.'
-    : '성당이 가득 찼어요. 잠시 뒤에 다시 와 주세요.');
+    : '성당이 가득 찼어요. 잠시 뒤에 다시 와 주세요.', startConnect);
 });
+startConnect();
 
 // 움직임이 있을 때만, 서버가 알려 준 주기(tickHz)로 위치를 보냄
 function netTick(dt, isMoving) {
@@ -455,13 +521,18 @@ function animate() {
     const currentStep = Math.floor(walkCycle / Math.PI);
     if (currentStep > lastStepCount) {
       lastStepCount = currentStep;
-      playAnimalCrossingFootstep(currentStep);
+      playPopFootstep(currentStep);
     }
   } else {
+    if ((emote === STATE.GREET || emote === STATE.BOW) && performance.now() > emoteEnd) {
+      emote = 0;
+      ui.setEmoteActive(0);
+    }
     const yOff = updatePose(parts, poseState, emote, dt);
     headGroup.rotation.z *= 0.82;
-    kidAvatar.position.y = yOff + Math.sin(t * 2.5) * 0.015;
+    kidAvatar.position.y = yOff; // 서 있을 때는 바닥에 딱 붙어 있음 (둥실거림 없음)
   }
+  if (selfLabel) selfLabel.position.y = SELF_LABEL_Y - kidAvatar.position.y; // 이름표는 몸 높이 변화와 무관하게 고정
 
   netTick(dt, isMoving);
 
@@ -471,7 +542,7 @@ function animate() {
   camera.position.z += frameDeltaZ;
   controls.target.x += frameDeltaX;
   controls.target.z += frameDeltaZ;
-  controls.target.y = AVATAR_PIVOT_Y + kidAvatar.position.y;
+  controls.target.y = AVATAR_PIVOT_Y; // 걸을 때 몸이 오르내려도 카메라는 흔들리지 않게 고정
   prevAvatarPos.copy(kidAvatar.position);
 
   controls.update();

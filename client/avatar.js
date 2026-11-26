@@ -66,8 +66,16 @@ function createEggPatchGeometry(
   return geo;
 }
 
+// 허리(엉덩이) 높이. 상체(몸통·머리·팔)를 이 높이에서 묶어 허리 숙여 인사할 수 있게 합니다.
+const HIP = 0.43;
+
 export function createAvatar() {
   const avatar = new THREE.Group();
+  const upper = new THREE.Group();
+  upper.position.set(0, HIP, 0);
+  avatar.add(upper);
+  const eyes = [];
+  const eyeShines = [];
 
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xffd9be, roughness: 0.62 });
   const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2820, roughness: 0.68 });
@@ -98,7 +106,8 @@ export function createAvatar() {
   whiteScarf.position.set(0, 0.82, 0.01);
   bodyGroup.add(whiteScarf);
 
-  avatar.add(bodyGroup);
+  bodyGroup.position.y = -HIP;
+  upper.add(bodyGroup);
 
   // 2. 계란형 머리 + 단정한 헤어 + 눈코입
   const headGroup = new THREE.Group();
@@ -116,7 +125,7 @@ export function createAvatar() {
   headGroup.add(crownCap);
 
   const backHair = new THREE.Mesh(
-    createEggPatchGeometry(Math.PI, Math.PI * 1.15, Math.PI * 0.22, Math.PI * 0.56, 1.025, 28, 18),
+    createEggPatchGeometry(Math.PI, Math.PI * 1.15, Math.PI * 0.20, Math.PI * 0.40, 1.025, 28, 14),
     hairMat
   );
   headGroup.add(backHair);
@@ -124,7 +133,7 @@ export function createAvatar() {
   [-1, 1].forEach((side) => {
     const sideTheta = side * (Math.PI * 0.52);
     const sideHair = new THREE.Mesh(
-      createEggPatchGeometry(sideTheta, Math.PI * 0.38, Math.PI * 0.30, Math.PI * 0.44, 1.024, 18, 16),
+      createEggPatchGeometry(sideTheta, Math.PI * 0.38, Math.PI * 0.28, Math.PI * 0.30, 1.024, 18, 12),
       hairMat
     );
     headGroup.add(sideHair);
@@ -154,19 +163,23 @@ export function createAvatar() {
     const eyePt = getEggPoint(eyeTheta, Math.PI * 0.535, 1.005);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.048, 18, 18), eyeDarkMat);
     eye.scale.set(0.92, 1.22, 0.42);
+    eye.userData.openY = 1.22;
     eye.position.copy(eyePt);
     eye.lookAt(0, eyePt.y, 0);
     headGroup.add(eye);
+    eyes.push(eye);
 
     const shineBigPt = getEggPoint(eyeTheta + side * 0.04, Math.PI * 0.515, 1.012);
     const shineBig = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 10), eyeShineMat);
     shineBig.position.copy(shineBigPt);
     headGroup.add(shineBig);
+    eyeShines.push(shineBig);
 
     const shineSmallPt = getEggPoint(eyeTheta - side * 0.035, Math.PI * 0.55, 1.012);
     const shineSmall = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 8), eyeShineMat);
     shineSmall.position.copy(shineSmallPt);
     headGroup.add(shineSmall);
+    eyeShines.push(shineSmall);
 
     const cheekPt = getEggPoint(eyeTheta + side * 0.22, Math.PI * 0.59, 1.004);
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 12), cheekMat);
@@ -192,53 +205,53 @@ export function createAvatar() {
   smile.rotateX(Math.PI);
   headGroup.add(smile);
 
-  headGroup.position.set(0, 1.17, 0.01);
-  avatar.add(headGroup);
+  headGroup.position.set(0, 1.17 - HIP, 0.01);
+  upper.add(headGroup);
 
   // 3. 팔 & 다리 피벗
   const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.22, 0.74, 0);
+  leftArmPivot.position.set(-0.22, 0.74 - HIP, 0);
   const leftSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.062, 0.25, 14), blackClothMat);
   leftSleeve.position.set(0, -0.11, 0);
   leftSleeve.rotation.z = 0.16;
   const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), skinMat);
   leftHand.position.set(-0.035, -0.26, 0);
   leftArmPivot.add(leftSleeve, leftHand);
-  avatar.add(leftArmPivot);
+  upper.add(leftArmPivot);
 
   const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.22, 0.74, 0);
+  rightArmPivot.position.set(0.22, 0.74 - HIP, 0);
   const rightSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.062, 0.25, 14), blackClothMat);
   rightSleeve.position.set(0, -0.11, 0);
   rightSleeve.rotation.z = -0.16;
   const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), skinMat);
   rightHand.position.set(0.035, -0.26, 0);
   rightArmPivot.add(rightSleeve, rightHand);
-  avatar.add(rightArmPivot);
+  upper.add(rightArmPivot);
 
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(-0.095, 0.41, 0);
-  const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.27, 14), blackClothMat);
-  leftLeg.position.set(0, -0.13, 0);
+  const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.31, 14), blackClothMat);
+  leftLeg.position.set(0, -0.15, 0);
   const leftShoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), shoeMat);
   leftShoe.scale.set(0.95, 0.65, 1.35);
-  leftShoe.position.set(0, -0.32, 0.03);
+  leftShoe.position.set(0, -0.36, 0.03);
   leftLegPivot.add(leftLeg, leftShoe);
   avatar.add(leftLegPivot);
 
   const rightLegPivot = new THREE.Group();
   rightLegPivot.position.set(0.095, 0.41, 0);
-  const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.27, 14), blackClothMat);
-  rightLeg.position.set(0, -0.13, 0);
+  const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.060, 0.31, 14), blackClothMat);
+  rightLeg.position.set(0, -0.15, 0);
   const rightShoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), shoeMat);
   rightShoe.scale.set(0.95, 0.65, 1.35);
-  rightShoe.position.set(0, -0.32, 0.03);
+  rightShoe.position.set(0, -0.36, 0.03);
   rightLegPivot.add(rightLeg, rightShoe);
   avatar.add(rightLegPivot);
 
   return {
     group: avatar,
-    parts: { headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot },
+    parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, eyes, eyeShines },
     materials: { scarf: whiteScarfMat, hair: hairMat },
   };
 }

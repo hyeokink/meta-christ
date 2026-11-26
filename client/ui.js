@@ -1,5 +1,5 @@
 import { SCARF_COLORS, HAIR_COLORS } from './avatarLite.js';
-import { STATE } from './shared/protocol.js';
+import { STATE, DEFAULT_NAMES } from './shared/protocol.js';
 
 // 사용자 입력은 항상 텍스트 노드로만 넣습니다 (innerHTML 금지 → XSS 방지).
 const h = (tag, attrs = {}, ...kids) => {
@@ -32,43 +32,66 @@ export function createUI(cb) {
   let conn = 'idle';
   let levelToasted = false;
   const settings = { hideOthers: false, labels: true, quiet: false, ...store.get('settings', {}) };
-  const prefs = { name: '', look: [0, 0], ...store.get('prefs', {}) };
+  const randomName = () => DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)];
+  const cleanName = (raw) =>
+    Array.from(String(raw || '').normalize('NFC').replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 10).join('').trim();
+  let prefs = { name: '', look: [0, 0], ...store.get('prefs', {}) };
+  if (!cleanName(prefs.name)) prefs.name = randomName(); // 처음 들어오면 무작위 이름 (입장 창 없음)
+  store.set('prefs', prefs);
   let look = [...prefs.look];
 
-  // ── 입장 카드 ──
-  const nameInput = h('input', { type: 'text', maxlength: 10, placeholder: '이름 (익명으로 써 주세요)', value: prefs.name, autocomplete: 'off' });
-  const joinMsg = h('div', { class: 'join-msg' });
+  // ── 이름·스카프 창 (내 이름표를 눌렀을 때만 열림) ──
+  const nameInput = h('input', { type: 'text', maxlength: 10, placeholder: '이름 (익명으로 써 주세요)', autocomplete: 'off' });
+  const swatchRows = [];
   const swatchRow = (colors, idx) => {
     const row = h('div', { class: 'swatches' });
     colors.forEach((c, i) => {
-      const b = h('button', { type: 'button', class: 'swatch' + (look[idx] === i ? ' on' : ''), style: `background:${css(c)}`, 'aria-label': `색 ${i + 1}` });
+      const b = h('button', { type: 'button', class: 'swatch', style: `background:${css(c)}`, 'aria-label': `색 ${i + 1}` });
       b.addEventListener('click', () => {
         look[idx] = i;
-        [...row.children].forEach((x, j) => x.classList.toggle('on', j === i));
-        cb.onLook?.(look);
+        syncSwatches();
+        cb.onLook?.(look); // 저장 전에도 바로 미리보기
       });
       row.append(b);
     });
+    swatchRows[idx] = row;
     return row;
   };
-  const joinBtn = h('button', { type: 'button', class: 'primary' }, '성당에 들어가기');
-  const joinCard = h('div', { id: 'join' },
+  function syncSwatches() {
+    swatchRows.forEach((row, idx) => [...row.children].forEach((x, j) => x.classList.toggle('on', look[idx] === j)));
+  }
+  const diceBtn = h('button', { type: 'button', onclick: () => { nameInput.value = randomName(); } }, '무작위');
+  const saveBtn = h('button', { type: 'button', class: 'primary' }, '저장');
+  const cancelBtn = h('button', { type: 'button' }, '닫기');
+  const profileCard = h('div', { id: 'profile', hidden: true },
     h('div', { class: 'join-card' },
-      h('h1', {}, '성당에 오신 것을 환영해요'),
-      h('p', { class: 'sub' }, '함께 조용히 머무르는 공간이에요. 이름은 익명으로, 개인정보는 적지 말아 주세요.'),
-      nameInput,
+      h('h1', {}, '이름과 모습'),
+      h('p', { class: 'sub' }, '이름은 익명으로, 개인정보는 적지 말아 주세요.'),
+      h('div', { class: 'compose' }, nameInput, diceBtn),
       h('div', { class: 'row-label' }, '스카프'), swatchRow(SCARF_COLORS, 0),
       h('div', { class: 'row-label' }, '머리색'), swatchRow(HAIR_COLORS, 1),
-      joinBtn, joinMsg,
+      h('div', { class: 'compose' }, saveBtn, cancelBtn),
     ));
-  joinBtn.addEventListener('click', () => {
-    joinBtn.disabled = true;
-    joinMsg.textContent = '';
-    const name = nameInput.value.trim();
-    store.set('prefs', { name, look });
-    cb.onJoin({ name, look: [...look] });
+  function openProfile() {
+    nameInput.value = prefs.name;
+    look = [...prefs.look];
+    syncSwatches();
+    profileCard.hidden = false;
+  }
+  function closeProfile() {
+    profileCard.hidden = true;
+    look = [...prefs.look];
+    cb.onLook?.(look); // 저장하지 않았다면 원래 색으로 되돌림
+  }
+  saveBtn.addEventListener('click', () => {
+    const name = cleanName(nameInput.value) || randomName();
+    prefs = { name, look: [...look] };
+    store.set('prefs', prefs);
+    profileCard.hidden = true;
+    cb.onProfile?.({ name, look: [...look] });
   });
-  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinBtn.click(); });
+  cancelBtn.addEventListener('click', closeProfile);
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
 
   // ── 상태줄 (기존 HUD 패널 안) ──
   const statusRow = document.getElementById('status-row') || document.body.appendChild(h('div', { id: 'status-row' }));
@@ -98,14 +121,37 @@ export function createUI(cb) {
   }
   setInterval(renderStatus, 1000);
 
-  // ── 하단 버튼 ──
+  // ── 오른쪽 아래: 버튼 하나 → 부채꼴로 펼쳐지는 동작 (인사·감사·기도) ──
+  const FAN_R = 96;
   const emoteBtns = {};
-  const mk = (label, onclick, cls = '') => h('button', { type: 'button', class: 'dock-btn ' + cls, onclick }, label);
-  const emote = (st, label) => (emoteBtns[st] = mk(label, () => cb.onEmote(st)));
-  const drawerBtn = mk('대화·기도', () => toggleDrawer());
-  const dock = h('div', { id: 'dock', hidden: true },
-    emote(STATE.SIT, '앉기'), emote(STATE.KNEEL, '무릎'), emote(STATE.PRAY, '기도'),
-    mk('촛불', () => cb.onCandle()), drawerBtn);
+  const fanDefs = [[STATE.GREET, '인사', 98], [STATE.BOW, '감사', 135], [STATE.PRAY, '기도', 172]];
+  const fanItems = fanDefs.map(([st, label, deg], i) => {
+    const rad = (deg * Math.PI) / 180;
+    const dx = Math.round(Math.cos(rad) * FAN_R);
+    const dy = Math.round(-Math.sin(rad) * FAN_R);
+    const b = h('button', { type: 'button', class: 'fan-item', style: `--dx:${dx}px;--dy:${dy}px;--i:${i}`, tabindex: '-1' }, label);
+    b.addEventListener('click', () => { cb.onEmote(st); toggleFan(false); });
+    emoteBtns[st] = b;
+    return b;
+  });
+  const fanMain = h('button', { type: 'button', class: 'fan-main', 'aria-label': '동작 메뉴', 'aria-expanded': 'false' }, '🙏');
+  const fan = h('div', { id: 'fan', hidden: true }, ...fanItems, fanMain);
+  function toggleFan(force) {
+    const open = force !== undefined ? force : !fan.classList.contains('open');
+    fan.classList.toggle('open', open);
+    fanMain.textContent = open ? '✕' : '🙏';
+    fanMain.setAttribute('aria-expanded', String(open));
+    fanItems.forEach((b) => (b.tabIndex = open ? 0 : -1));
+  }
+  fanMain.addEventListener('click', () => toggleFan());
+  document.addEventListener('pointerdown', (e) => {
+    if (fan.classList.contains('open') && !fan.contains(e.target)) toggleFan(false);
+  });
+
+  // 촛불·대화/기도는 위쪽 패널로 옮김
+  const candleBtn = h('button', { type: 'button', hidden: true, onclick: () => cb.onCandle() }, '촛불');
+  const drawerBtn = h('button', { type: 'button', hidden: true, onclick: () => toggleDrawer() }, '대화·기도');
+  (document.querySelector('.controls-row') || document.body).append(candleBtn, drawerBtn);
 
   // ── 서랍 ──
   const chatLog = h('div', { class: 'log' });
@@ -178,21 +224,37 @@ export function createUI(cb) {
     });
   }
 
-  document.body.append(joinCard, dock, drawer, chatFloat, toasts, careBox);
+  document.body.append(profileCard, fan, drawer, chatFloat, toasts, careBox);
   showTab('chat');
   applySettings();
 
   return {
     settings,
-    showJoinError(msg) { joinBtn.disabled = false; joinMsg.textContent = msg; },
-    hideJoin() { joinCard.hidden = true; dock.hidden = false; },
-    showJoin() { joinCard.hidden = false; joinBtn.disabled = false; },
+    openProfile,
+    // 서버가 정한 값(이름 필터·대기시간)으로 내 정보를 되돌릴 때
+    setProfile({ name, look: lk }) {
+      prefs = { name, look: [...lk] };
+      look = [...lk];
+      store.set('prefs', prefs);
+    },
+    onJoined() {
+      fan.hidden = false;
+      candleBtn.hidden = false;
+      drawerBtn.hidden = false;
+      careBox.hidden = true;
+      if (!store.get('nameHintShown', false)) {
+        store.set('nameHintShown', true);
+        this.toast('머리 위 이름표를 누르면 이름과 스카프를 바꿀 수 있어요.');
+      }
+    },
+    showFull(msg, onRetry) {
+      careBox.replaceChildren(h('div', { class: 'care-card' }, h('p', {}, msg),
+        h('button', { type: 'button', class: 'primary', onclick: () => { careBox.hidden = true; onRetry?.(); } }, '다시 시도')));
+      careBox.hidden = false;
+    },
     setConn(s) {
       conn = s;
       renderStatus();
-      if (!joinCard.hidden) { // 입장 전에는 카드 안에 연결 상태를 보여줌
-        joinMsg.textContent = s === 'connecting' ? '성당 문을 여는 중… (처음에는 최대 1분 걸려요)' : s === 'reconnecting' ? '다시 연결하는 중…' : '';
-      }
     },
     setStat(s) {
       stat = { ...stat, ...s };
@@ -224,6 +286,7 @@ export function createUI(cb) {
       careBox.replaceChildren(h('div', { class: 'care-card' }, h('p', {}, msg), h('button', { type: 'button', class: 'primary', onclick: () => (careBox.hidden = true) }, '확인')));
       careBox.hidden = false;
     },
-    initialLook: look,
+    initialName: prefs.name,
+    initialLook: [...prefs.look],
   };
 }

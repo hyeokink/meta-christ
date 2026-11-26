@@ -1,0 +1,16 @@
+# Render Blueprint: 저장소 루트에서 New → Blueprint 로 연결하세요.
+services:
+  - type: web
+    name: cathedral
+    runtime: node
+    plan: free
+    buildCommand: cd server && npm ci
+    startCommand: node server/server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: TIER
+        value: free
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

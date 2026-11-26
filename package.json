@@ -1,0 +1,16 @@
+{
+  "name": "cathedral-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "가상 성당 실시간 서버 (WebSocket)",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.34.0",
+    "ws": "^8.18.0"
+  }
+}

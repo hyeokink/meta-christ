@@ -1,0 +1,223 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #14100e;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#hud {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.panel {
+  pointer-events: auto;
+  background: rgba(24, 19, 16, 0.72);
+  color: #f8f4ee;
+  border: 1px solid rgba(255, 224, 178, 0.22);
+  border-radius: 12px;
+  padding: 10px 12px;
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.controls-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+button {
+  background: rgba(220, 177, 60, 0.22);
+  color: #fff3d1;
+  border: 1px solid rgba(220, 177, 60, 0.55);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+#dpad-wrap {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(255, 248, 235, 0.12);
+  border: 1.5px solid rgba(255, 235, 200, 0.32);
+  backdrop-filter: blur(6px);
+  z-index: 15;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#dpad-knob {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(245, 214, 145, 0.72);
+  border: 2px solid rgba(255, 250, 240, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transform: translate(0px, 0px);
+  transition: transform 0.04s linear;
+  pointer-events: none;
+}
+
+/* ───────── 멀티플레이 UI ───────── */
+[hidden] { display: none !important; }
+
+#status-row {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: #e9dcc3;
+}
+.pill.live { color: #b7f0c0; }
+.mass-line.active { color: #ffe08a; font-weight: 600; }
+
+input[type="text"] {
+  width: 100%;
+  background: rgba(255, 248, 235, 0.08);
+  color: #fff3d1;
+  border: 1px solid rgba(255, 224, 178, 0.3);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 14px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+input[type="text"]::placeholder { color: rgba(255, 243, 209, 0.5); }
+button.primary {
+  background: rgba(220, 177, 60, 0.38);
+  border-color: rgba(240, 200, 90, 0.8);
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+
+#join {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(20, 16, 14, 0.55), rgba(20, 16, 14, 0.92));
+  padding: 16px;
+}
+.join-card {
+  width: min(380px, 100%);
+  background: rgba(34, 27, 22, 0.94);
+  border: 1px solid rgba(255, 224, 178, 0.28);
+  border-radius: 16px;
+  padding: 22px 20px;
+  color: #f8f4ee;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.join-card h1 { font-size: 20px; font-weight: 600; color: #ffe9b8; }
+.join-card .sub { font-size: 13px; line-height: 1.5; color: #d9ccb4; margin-bottom: 4px; }
+.row-label { font-size: 12px; color: #cdbf9f; margin-top: 4px; }
+.swatches { display: flex; gap: 8px; }
+.swatch {
+  width: 30px; height: 30px; border-radius: 50%; padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+.swatch.on { border-color: #ffe08a; box-shadow: 0 0 0 2px rgba(255, 224, 138, 0.35); }
+.join-msg { min-height: 18px; font-size: 12px; color: #ffd9a0; }
+
+#dock {
+  position: fixed; right: 14px; bottom: 22px; z-index: 15;
+  display: grid; grid-template-columns: repeat(2, auto); gap: 8px;
+}
+.dock-btn {
+  background: rgba(24, 19, 16, 0.78);
+  padding: 10px 14px; font-size: 13px;
+  backdrop-filter: blur(6px);
+}
+.dock-btn.on, .tabs button.on { background: rgba(220, 177, 60, 0.5); border-color: rgba(255, 224, 138, 0.9); }
+
+#drawer {
+  position: fixed; right: 14px; bottom: 150px; z-index: 20;
+  width: min(330px, calc(100vw - 28px)); height: min(52vh, 420px);
+  background: rgba(28, 22, 18, 0.93);
+  border: 1px solid rgba(255, 224, 178, 0.25); border-radius: 14px;
+  display: flex; flex-direction: column; color: #f8f4ee;
+  backdrop-filter: blur(8px);
+}
+.tabs { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid rgba(255, 224, 178, 0.15); }
+.tabs button { flex: 1; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 8px; overflow: auto; }
+.log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.45; }
+.line b { color: #ffe08a; font-weight: 600; }
+.line.mine b { color: #b7f0c0; }
+.compose { display: flex; gap: 6px; }
+.compose button { white-space: nowrap; }
+.hint { font-size: 12px; color: #bfb299; line-height: 1.5; }
+.toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.person { display: flex; justify-content: space-between; align-items: center; font-size: 13px; gap: 8px; }
+.person-actions { display: flex; gap: 6px; }
+
+#chat-float {
+  position: fixed; left: 22px; bottom: 170px; z-index: 12;
+  width: min(280px, 60vw); display: flex; flex-direction: column; gap: 4px;
+  pointer-events: none; font-size: 13px; color: #fff3d1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+#chat-float .line { background: rgba(24, 19, 16, 0.55); padding: 4px 8px; border-radius: 8px; }
+
+#toasts {
+  position: fixed; top: 110px; left: 50%; transform: translateX(-50%); z-index: 30;
+  display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none;
+  width: min(420px, calc(100vw - 28px));
+}
+.toast {
+  background: rgba(24, 19, 16, 0.9); color: #fff3d1; border: 1px solid rgba(255, 224, 178, 0.3);
+  border-radius: 10px; padding: 8px 12px; font-size: 13px; text-align: center;
+}
+
+#care {
+  position: fixed; inset: 0; z-index: 50; background: rgba(10, 8, 6, 0.7);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.care-card {
+  width: min(380px, 100%); background: rgba(40, 32, 26, 0.98); color: #f8f4ee;
+  border: 1px solid rgba(255, 224, 178, 0.35); border-radius: 14px; padding: 20px;
+  display: flex; flex-direction: column; gap: 14px; line-height: 1.6; font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  #drawer { right: 7px; left: 7px; width: auto; bottom: 150px; height: 48vh; }
+  #dock { right: 8px; bottom: 16px; }
+}

@@ -2,7 +2,21 @@
 // 위치 데이터는 JSON 대신 이진 포맷을 써서 대역폭(Render 무료 5GB/월)을 아낍니다.
 
 // cathedral.js 의 CATHEDRAL_BOUNDS 와 같은 값이어야 합니다 (app.js 에서 불일치 시 경고).
-export const BOUNDS = { minX: -11.5, maxX: 11.5, minZ: -31, maxZ: 29 };
+// 신자석(직사각형) + 제단 쪽 반원(apse). BOUNDS 는 둘을 합친 바깥 상자, 실제 이동 가능 범위는 clampToWorld 로 계산.
+// cathedral.js 의 CATHEDRAL_BOUNDS 와 같은 값이어야 합니다 (app.js 에서 불일치 시 경고).
+export const APSE = { cx: 0, cz: -24, r: 12.6 };
+export const BOUNDS = { minX: -12.2, maxX: 12.2, minZ: APSE.cz - APSE.r, maxZ: 29 };
+export function clampToWorld(v) { // v: { x, z } 를 직접 고쳐서 돌려줌
+  v.x = Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, v.x));
+  v.z = Math.min(BOUNDS.maxZ, Math.max(BOUNDS.minZ, v.z));
+  if (v.z < APSE.cz) {
+    const dx = v.x - APSE.cx;
+    const dz = v.z - APSE.cz;
+    const d = Math.hypot(dx, dz);
+    if (d > APSE.r) { v.x = APSE.cx + (dx / d) * APSE.r; v.z = APSE.cz + (dz / d) * APSE.r; }
+  }
+  return v;
+}
 export const MAX_SPEED = 4.6;
 
 // GREET(인사)·BOW(감사)는 보내는 쪽이 잠깐 유지했다가 IDLE 로 돌아옵니다. PRAY 는 움직일 때까지 유지.

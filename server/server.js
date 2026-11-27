@@ -8,7 +8,7 @@ import { createStore } from './store.js';
 import { createBus } from './bus.js';
 import { getMassState } from './mass.js';
 import { sanitizeName, sanitizeLook, cleanText, isCrisis } from './moderation.js';
-import { BOUNDS, MAX_SPEED, STATE, OP, DEFAULT_NAMES, decodeMove, encodeSnapshot } from '../client/shared/protocol.js';
+import { MAX_SPEED, STATE, OP, DEFAULT_NAMES, clampToWorld, decodeMove, encodeSnapshot } from '../client/shared/protocol.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIR = path.resolve(__dirname, '../client');
@@ -227,8 +227,9 @@ function onJoin(p, m) {
   p.name = sanitizeName(m.name) || DEFAULT_NAMES[id % DEFAULT_NAMES.length];
   p.look = sanitizeLook(m.look);
   p.uid = typeof m.uid === 'string' && /^[a-z0-9]{8,32}$/.test(m.uid) ? m.uid : `c${id}`;
-  p.x = clamp(Number.isFinite(m.x) ? m.x : 0, BOUNDS.minX, BOUNDS.maxX);
-  p.z = clamp(Number.isFinite(m.z) ? m.z : 16, BOUNDS.minZ, BOUNDS.maxZ);
+  const start = clampToWorld({ x: Number.isFinite(m.x) ? m.x : 0, z: Number.isFinite(m.z) ? m.z : 16 });
+  p.x = start.x;
+  p.z = start.z;
   p.joined = true;
   p.room = room;
   p.lastMoveAt = Date.now();
@@ -273,8 +274,7 @@ function onMove(p, v) {
   const now = Date.now();
   const dt = clamp((now - p.lastMoveAt) / 1000, 0.02, 1.5);
   p.lastMoveAt = now;
-  x = clamp(x, BOUNDS.minX, BOUNDS.maxX);
-  z = clamp(z, BOUNDS.minZ, BOUNDS.maxZ);
+  ({ x, z } = clampToWorld({ x, z }));
   let dx = x - p.x;
   let dz = z - p.z;
   const d = Math.hypot(dx, dz);

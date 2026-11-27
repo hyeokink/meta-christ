@@ -7,9 +7,9 @@ import { RemotePlayers } from './remotePlayers.js';
 import { createCandleStands } from './candles.js';
 import { createUI } from './ui.js';
 import { SCARF_COLORS, HAIR_COLORS, makeLabel, setBubble } from './avatarLite.js';
-import { BOUNDS, STATE } from './shared/protocol.js';
+import { BOUNDS, STATE, clampToWorld } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
-import { collide, groundY, SEATS } from './world.js';
+import { collide, groundY, SEATS, candlePos } from './world.js';
 
 // 1. 씬, 카메라, 렌더러
 const scene = new THREE.Scene();
@@ -64,7 +64,7 @@ let selfLabel = null;
 let bubbleText = '';
 let bubbleUntil = 0; // 말풍선을 보이는 시각(ms)
 let bubbleShown = '';
-const SELF_LABEL_Y = 1.78;
+const SELF_LABEL_Y = 1.72;
 function setSelfLabel(name) {
   if (selfLabel) {
     kidAvatar.remove(selfLabel);
@@ -253,10 +253,7 @@ const padVec = new THREE.Vector2(0, 0);
 let activePadPointerId = null;
 const maxKnobRadius = 42;
 
-function clampToCathedral(vec) {
-  vec.x = THREE.MathUtils.clamp(vec.x, CATHEDRAL_BOUNDS.minX, CATHEDRAL_BOUNDS.maxX);
-  vec.z = THREE.MathUtils.clamp(vec.z, CATHEDRAL_BOUNDS.minZ, CATHEDRAL_BOUNDS.maxZ);
-}
+function clampToCathedral(vec) { return clampToWorld(vec); } // 신자석 + 제단 쪽 반원 안으로
 
 function updatePadFromClient(clientX, clientY) {
   const rect = dpadWrap.getBoundingClientRect();
@@ -365,8 +362,8 @@ function hitSelfLabel(clientX, clientY) {
   const sx = (labelWorld.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-labelWorld.y * 0.5 + 0.5) * window.innerHeight;
   const ppu = window.innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-  const halfW = Math.max(0.65 * ppu, 50) + 8;
-  const halfH = Math.max(0.2 * ppu, 22) + 8;
+  const halfW = Math.max(0.5 * ppu, 46) + 8;
+  const halfH = Math.max(0.16 * ppu, 20) + 8;
   return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - sy) <= halfH;
 }
 
@@ -395,7 +392,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
       return;
     }
     const hit = intersectFloor(e.clientX, e.clientY);
-    if (hit) tapTarget = hit;
+    if (hit) { tapTarget = hit; pendingCandle = -1; }
   }
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
@@ -431,6 +428,7 @@ function onSeatTap(id) {
   if (remote.isSeatTaken(s.x, s.z)) { ui.toast('이미 앉아 있는 자리예요.'); return; }
   cancelAuto();
   tapTarget = null;
+  pendingCandle = -1;
   let fx = kidAvatar.position.x;
   let fz = kidAvatar.position.z;
   const path = [];
@@ -449,8 +447,7 @@ function standUp(then) {
 }
 
 // 5-2. 멀티플레이 (네트워크 · 원격 플레이어 · 촛대 · UI)
-if (CATHEDRAL_BOUNDS.minX !== BOUNDS.minX || CATHEDRAL_BOUNDS.maxX !== BOUNDS.maxX ||
-    CATHEDRAL_BOUNDS.minZ !== BOUNDS.minZ || CATHEDRAL_BOUNDS.maxZ !== BOUNDS.maxZ) {
+if (['minX', 'maxX', 'minZ', 'maxZ'].some((k) => Math.abs(CATHEDRAL_BOUNDS[k] - BOUNDS[k]) > 1e-6)) {
   console.warn('[cathedral] shared/protocol.js 의 BOUNDS 와 cathedral.js 의 CATHEDRAL_BOUNDS 가 다릅니다. 맞춰 주세요.');
 }
 
@@ -499,7 +496,24 @@ function doEmote(st) {
   ui.setEmoteActive(emote);
 }
 
+// 초를 누르려면 가까이 있어야 함. 멀리서 누르면 촛대 앞까지 걸어간 뒤 열림
+const REACH = 2.8;
+let pendingCandle = -1;
+function candleDist(slot) {
+  const p = candlePos(slot);
+  return Math.hypot(kidAvatar.position.x - p.x, kidAvatar.position.z - p.z);
+}
 function onCandleTap(slot) {
+  const d = candleDist(slot);
+  if (d > REACH) {
+    const p = candlePos(slot);
+    const k = 1.7 / d;
+    const goal = clampToCathedral(new THREE.Vector3(p.x + (kidAvatar.position.x - p.x) * k, 0, p.z + (kidAvatar.position.z - p.z) * k));
+    tapTarget = goal;
+    pendingCandle = slot;
+    ui.toast('촛대 앞으로 걸어가요.');
+    return;
+  }
   if (!candles.isLit(slot)) {
     if (mySlot >= 0) { ui.toast('촛불은 한 개만 켤 수 있어요.'); return; }
     ui.openCandle({ mode: 'new', slot, text: '' });
@@ -696,6 +710,12 @@ function animate() {
   }
 
   const isMoving = moveDir.lengthSq() > 0.0001;
+
+  if (pendingCandle >= 0) { // 촛대 앞으로 가는 중
+    if (keysPressed.ArrowUp || keysPressed.ArrowDown || keysPressed.ArrowLeft || keysPressed.ArrowRight || padVec.lengthSq() > 0.01) pendingCandle = -1;
+    else if (candleDist(pendingCandle) <= REACH) { const s = pendingCandle; pendingCandle = -1; tapTarget = null; onCandleTap(s); }
+    else if (!tapTarget && !isMoving) pendingCandle = -1; // 막혀서 더 못 가면 포기
+  }
 
   if (isMoving) {
     moveDir.normalize();

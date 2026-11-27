@@ -49,8 +49,8 @@ export function makeLabel(name) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
-  s.scale.set(1.3, 0.325, 1);
-  s.position.set(0, 1.78, 0);
+  s.scale.set(0.95, 0.238, 1);
+  s.position.set(0, 1.72, 0);
   return s;
 }
 
@@ -87,8 +87,8 @@ export function setBubble(group, text) {
   if (!text) { if (b) b.visible = false; return; }
   if (!b) {
     b = new THREE.Sprite(bubbleMat(text));
-    b.scale.set(1.5, 0.375, 1);
-    b.position.set(0, 1.78, 0);
+    b.scale.set(1.15, 0.29, 1);
+    b.position.set(0, 1.72, 0);
     b.renderOrder = 2;
     group.add(b);
     group.userData.bubble = b;

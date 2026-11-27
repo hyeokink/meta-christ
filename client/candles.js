@@ -2,6 +2,16 @@ import * as THREE from 'three';
 import { SLOTS, candlePos } from './world.js';
 export { SLOTS };
 
+// 물방울 모양 불꽃: 아래는 둥글고 위는 뾰족. 원점이 밑바닥이라 scale.y 로 일렁여도 초에서 떨어지지 않음
+export function createFlameGeometry(R, H) {
+  const pts = [];
+  for (let i = 0; i <= 16; i++) {
+    const u = i / 16;
+    pts.push(new THREE.Vector2(R * Math.sin(Math.PI * Math.pow(u, 0.62)), u * H));
+  }
+  return new THREE.LatheGeometry(pts, 14);
+}
+
 // 단상 좌우의 촛대 40개. 슬롯 번호는 서버가 정하고(서버 candleSlots = SLOTS), 위치는 world.js 의 candlePos.
 // 불이 켜진 초 위에는 기도문 첫 문장 + '…' 이 뜨고, 다른 사람이 누르면 전체가 펼쳐집니다.
 
@@ -41,33 +51,36 @@ export function createCandleStands(scene) {
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb703 });
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const geo = {
+    // 제단 초(높이 약 2.7)만큼 길고, 제단 초(굵기 0.115)보다 가늘게
     base: new THREE.CylinderGeometry(0.17, 0.2, 0.06, 14),
-    shaft: new THREE.CylinderGeometry(0.035, 0.06, 0.9, 10),
+    shaft: new THREE.CylinderGeometry(0.035, 0.06, 1.55, 10),
     cup: new THREE.CylinderGeometry(0.1, 0.05, 0.08, 12),
-    wax: new THREE.CylinderGeometry(0.055, 0.055, 0.28, 10),
-    flame: new THREE.ConeGeometry(0.045, 0.15, 8),
-    hit: new THREE.CylinderGeometry(0.32, 0.32, 1.9, 8),
+    wax: new THREE.CylinderGeometry(0.055, 0.055, 0.95, 10),
+    flame: createFlameGeometry(0.05, 0.22),
+    hit: new THREE.CylinderGeometry(0.32, 0.32, 3.0, 8),
+    riser: new THREE.CylinderGeometry(0.22, 0.27, 0.25, 14),
   };
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b5a4a, roughness: 0.8 });
 
   const slots = [];
   const hitMeshes = [];
   for (let i = 0; i < SLOTS; i++) {
     const p = candlePos(i);
     const g = new THREE.Group();
-    g.position.set(p.x, 0, p.z);
+    g.position.set(p.x, p.y, p.z);
     const add = (geometry, mat, y) => { const m = new THREE.Mesh(geometry, mat); m.position.y = y; g.add(m); return m; };
+    if (p.row === 1) add(geo.riser, stoneMat, -0.125); // 뒷줄은 받침 위에 올려 조금 높게
     add(geo.base, gold, 0.03);
-    add(geo.shaft, gold, 0.51);
-    add(geo.cup, gold, 0.98);
-    add(geo.wax, waxMat, 1.16);
-    const flame = add(geo.flame, flameMat, 1.38);
+    add(geo.shaft, gold, 0.835);
+    add(geo.cup, gold, 1.66);
+    add(geo.wax, waxMat, 2.175);
+    const flame = add(geo.flame, flameMat, 2.65);
     flame.visible = false;
-    const hit = add(geo.hit, hitMat, 0.95);
+    const hit = add(geo.hit, hitMat, 1.5);
     hit.userData.slot = i;
     hitMeshes.push(hit);
     group.add(g);
-    const k = i >> 1;
-    slots.push({ g, flame, text: '', lit: false, label: null, expanded: false, lift: (k % 2) * 0.5 + ((k >> 1) % 2) * 0.28 });
+    slots.push({ g, flame, text: '', lit: false, label: null, expanded: false, lift: ((i >> 1) % 2) * 0.35 });
   }
   scene.add(group);
   let expandedSlot = -1;
@@ -119,7 +132,7 @@ export function createCandleStands(scene) {
     s.label.material.needsUpdate = true;
     s.label.renderOrder = s.expanded ? 6 : 3;
     s.label.scale.set(w * PX, h * PX, 1);
-    s.label.position.set(0, 1.62 + s.lift, 0);
+    s.label.position.set(0, 3.0 + s.lift, 0);
     s.label.visible = true;
   }
 

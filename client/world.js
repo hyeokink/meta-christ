@@ -3,14 +3,17 @@
 
 export const ALTAR_Z = -27.5;
 
-// ── 단상(계단): 위로 올라갈수록 높음. 걸어서 올라갈 수 있음 ──
+// ── 단상: 반원(apse) 바닥이 신자석보다 0.4 높은 '첫 단상', 그 위에 계단 2단 ──
+const APSE_Z = -24;
+const APSE_R = 14;
+const APSE_H = 0.4;
 const STEPS = [
-  { x0: -6.25, x1: 6.25, z0: ALTAR_Z + 0.4 - 3.75, z1: ALTAR_Z + 0.4 + 3.75, h: 0.35 },
   { x0: -5.0, x1: 5.0, z0: ALTAR_Z - 2.8, z1: ALTAR_Z + 2.8, h: 0.7 },
   { x0: -3.9, x1: 3.9, z0: ALTAR_Z - 0.3 - 2.0, z1: ALTAR_Z - 0.3 + 2.0, h: 1.05 },
 ];
 export function groundY(x, z) {
   let h = 0;
+  if (z < APSE_Z && x * x + (z - APSE_Z) * (z - APSE_Z) <= APSE_R * APSE_R) h = APSE_H;
   for (const s of STEPS) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) h = s.h;
   return h;
 }
@@ -30,18 +33,20 @@ for (let row = 0; row < PEW.rows; row++) {
   });
 }
 
-// ── 촛대 40개 (단상 좌우 20개씩, 안쪽/바깥쪽 두 줄) ──
+// ── 촛대 40개: 첫 단상 위, 둥근 벽을 따라 반원으로 2줄(줄마다 20개). 뒷줄이 벽에 가깝고 조금 더 높음 ──
 export const SLOTS = 40;
+const CANDLE_ROWS = [{ r: 10.2, y: APSE_H }, { r: 11.5, y: APSE_H + 0.25 }];
 export function candlePos(i) {
-  const side = i % 2 ? 1 : -1;
+  const row = i & 1; // 0 = 앞줄, 1 = 뒷줄
   const k = i >> 1;
-  return { x: side * (7.6 + (k % 2) * 1.8), z: -31 + (k >> 1) * 1.2 };
+  const phi = Math.PI * (1.1 + 0.8 * (k / 19));
+  const { r, y } = CANDLE_ROWS[row];
+  return { x: r * Math.cos(phi), y, z: APSE_Z + r * Math.sin(phi), row };
 }
 
 // ── 충돌체 ──
 const RECTS = [
   { x0: -2.65, x1: 2.65, z0: ALTAR_Z - 0.65, z1: ALTAR_Z + 1.65 }, // 제단 본체
-  { x0: -0.3, x1: 0.3, z0: ALTAR_Z - 1.4, z1: ALTAR_Z - 1.0 },     // 십자가 기둥
 ];
 for (let row = 0; row < PEW.rows; row++) {
   PEW.xs.forEach((xr) => {

@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { createCathedralMaterials, createOrnamentTexture, createRoseWindowTexture } from './textures.js';
 import { SEATS } from './world.js';
+import { createFlameGeometry } from './candles.js';
 
 export const CATHEDRAL_BOUNDS = {
   width: 28,
   height: 28,
   naveLength: 56,
   apseCenterZ: -24,
-  minX: -28 / 2 + 2.5,
-  maxX: 28 / 2 - 2.5,
-  minZ: -24 - 7.0, // 단상 뒤쪽까지 걸어갈 수 있게 (shared/protocol.js 와 동일)
+  minX: -28 / 2 + 1.8,
+  maxX: 28 / 2 - 1.8,
+  minZ: -24 - 12.6, // 제단 쪽 반원까지 걸어갈 수 있게 (shared/protocol.js 의 BOUNDS/APSE 와 동일)
   maxZ: -24 + 56 - 3.0,
 };
 
@@ -306,15 +307,15 @@ export function createCathedral() {
   group.add(chaliceStem);
 
   const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.34, 7.6, 0.34), goldMat);
-  crossV.position.set(0, altarBaseY + 4.4, altarZ - 1.2);
+  crossV.position.set(0, 11.5, altarZ - 1.2); // 바닥과 천장의 가운데쯤
   group.add(crossV);
 
   const crossH = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.34, 0.34), goldMat);
-  crossH.position.set(0, altarBaseY + 5.9, altarZ - 1.2);
+  crossH.position.set(0, 13.0, altarZ - 1.2);
   group.add(crossH);
 
   const crossHalo = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 10, 24), goldMat);
-  crossHalo.position.set(0, altarBaseY + 5.9, altarZ - 1.35);
+  crossHalo.position.set(0, 13.0, altarZ - 1.35);
   group.add(crossHalo);
 
   function addDetailCandle(x, z, scale = 1) {
@@ -334,10 +335,10 @@ export function createCathedral() {
     group.add(wax);
 
     const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.08 * scale, 0.3 * scale, 12),
+      createFlameGeometry(0.075 * scale, 0.34 * scale), // 아래 둥근 물방울 모양
       new THREE.MeshBasicMaterial({ color: 0xffb703 })
     );
-    flame.position.set(x, altarBaseY + 2.5 * scale, z);
+    flame.position.set(x, altarBaseY + 2.33 * scale, z);
     group.add(flame);
     flames.push(flame);
   }

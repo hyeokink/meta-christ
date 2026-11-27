@@ -51,17 +51,21 @@ export function createCandleStands(scene) {
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb703 });
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const geo = {
-    // 제단 초(높이 약 2.7)만큼 길고, 제단 초(굵기 0.115)보다 가늘게
+    // [앞줄, 뒷줄]: 앞줄은 낮게, 뒷줄은 제단 초(높이 약 2.7)만큼 길게. 굵기는 제단 초(0.115)보다 가늘게
     base: new THREE.CylinderGeometry(0.17, 0.2, 0.06, 14),
-    shaft: new THREE.CylinderGeometry(0.035, 0.06, 1.55, 10),
+    shaft: [new THREE.CylinderGeometry(0.035, 0.06, 0.75, 10), new THREE.CylinderGeometry(0.035, 0.06, 1.55, 10)],
     cup: new THREE.CylinderGeometry(0.1, 0.05, 0.08, 12),
     wax: new THREE.CylinderGeometry(0.055, 0.055, 0.95, 10),
     flame: createFlameGeometry(0.05, 0.22),
-    hit: new THREE.CylinderGeometry(0.32, 0.32, 3.0, 8),
+    hit: [new THREE.CylinderGeometry(0.32, 0.32, 2.1, 8), new THREE.CylinderGeometry(0.32, 0.32, 3.0, 8)],
     riser: new THREE.CylinderGeometry(0.22, 0.27, 0.25, 14),
   };
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b5a4a, roughness: 0.8 });
 
+  const DIM = [
+    { shaftY: 0.435, cupY: 0.86, waxY: 1.375, flameY: 1.85, hitY: 1.05, labelY: 2.2 },
+    { shaftY: 0.835, cupY: 1.66, waxY: 2.175, flameY: 2.65, hitY: 1.5, labelY: 3.0 },
+  ];
   const slots = [];
   const hitMeshes = [];
   for (let i = 0; i < SLOTS; i++) {
@@ -71,16 +75,17 @@ export function createCandleStands(scene) {
     const add = (geometry, mat, y) => { const m = new THREE.Mesh(geometry, mat); m.position.y = y; g.add(m); return m; };
     if (p.row === 1) add(geo.riser, stoneMat, -0.125); // 뒷줄은 받침 위에 올려 조금 높게
     add(geo.base, gold, 0.03);
-    add(geo.shaft, gold, 0.835);
-    add(geo.cup, gold, 1.66);
-    add(geo.wax, waxMat, 2.175);
-    const flame = add(geo.flame, flameMat, 2.65);
+    const d = DIM[p.row];
+    add(geo.shaft[p.row], gold, d.shaftY);
+    add(geo.cup, gold, d.cupY);
+    add(geo.wax, waxMat, d.waxY);
+    const flame = add(geo.flame, flameMat, d.flameY);
     flame.visible = false;
-    const hit = add(geo.hit, hitMat, 1.5);
+    const hit = add(geo.hit[p.row], hitMat, d.hitY);
     hit.userData.slot = i;
     hitMeshes.push(hit);
     group.add(g);
-    slots.push({ g, flame, text: '', lit: false, label: null, expanded: false, lift: ((i >> 1) % 2) * 0.35 });
+    slots.push({ g, flame, text: '', lit: false, label: null, expanded: false, labelY: d.labelY, lift: ((i >> 1) % 2) * 0.35, lw: 1, lh: 1 });
   }
   scene.add(group);
   let expandedSlot = -1;
@@ -128,11 +133,13 @@ export function createCandleStands(scene) {
       s.label.material.map.dispose();
     }
     s.label.material.map = tex;
-    s.label.material.depthTest = !s.expanded; // 펼친 글은 다른 물체에 가리지 않게
+    s.label.material.depthTest = false; // 멀리서도, 다른 물체 뒤에서도 기도문이 보이게
     s.label.material.needsUpdate = true;
     s.label.renderOrder = s.expanded ? 6 : 3;
-    s.label.scale.set(w * PX, h * PX, 1);
-    s.label.position.set(0, 3.0 + s.lift, 0);
+    s.lw = w * PX;
+    s.lh = h * PX;
+    s.label.scale.set(s.lw, s.lh, 1);
+    s.label.position.set(0, s.labelY + s.lift, 0);
     s.label.visible = true;
   }
 
@@ -159,15 +166,18 @@ export function createCandleStands(scene) {
     if (i >= 0 && slots[i]?.lit) { slots[i].expanded = true; expandedSlot = i; renderLabel(slots[i]); }
   }
 
-  function update(t, focus) {
+  // cam: 카메라 위치. 멀리 있는 기도문은 읽을 수 있게 거리에 따라 글자를 키움
+  function update(t, cam) {
     for (let i = 0; i < SLOTS; i++) {
       const s = slots[i];
       if (!s.lit) continue;
       s.flame.scale.y = 1 + Math.sin(t * 9 + i * 1.7) * 0.18;
       s.flame.scale.x = 1 + Math.cos(t * 7 + i) * 0.1;
-      if (s.label && !s.expanded && focus) { // 접힌 문구는 가까이 있을 때만
-        const p = s.g.position;
-        s.label.visible = Math.hypot(p.x - focus.x, p.z - focus.z) < 11;
+      if (s.label && cam) {
+        const d = Math.hypot(cam.x - s.g.position.x, cam.y - (s.g.position.y + s.labelY), cam.z - s.g.position.z);
+        const k = s.expanded ? Math.min(1.8, Math.max(1, d / 12)) : Math.min(2.6, Math.max(1, d / 8));
+        s.label.scale.set(s.lw * k, s.lh * k, 1);
+        s.label.visible = true;
       }
     }
   }

@@ -203,7 +203,7 @@ export function createCathedral() {
       group.add(globe);
     });
 
-    if (b < bayTotal - 1) {
+    if (b < bayTotal - 2) { // 마지막 칸(성가대석과 겹침)은 창을 달지 않음
       const zBayCenter = zBay + baySpan / 2;
       const clearSpanW = baySpan - 1.25;
       const archRadius = clearSpanW / 2;

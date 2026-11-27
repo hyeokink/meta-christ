@@ -88,6 +88,8 @@ export function createUI(cb) {
     cb.onProfile?.({ name, look: [...look] });
   });
   cancelBtn.addEventListener('click', closeProfile);
+  // 창이 아닌 바깥(어두운 배경)을 누르면 저장하지 않고 닫음
+  profileCard.addEventListener('pointerdown', (e) => { if (e.target === profileCard) closeProfile(); });
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
 
   // ── 상태줄 (좌상단 패널 안) ──

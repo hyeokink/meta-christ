@@ -9,7 +9,7 @@ import { createUI } from './ui.js';
 import { SCARF_COLORS, HAIR_COLORS, makeLabel, setBubble } from './avatarLite.js';
 import { BOUNDS, STATE, clampToWorld } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
-import { collide, groundY, SEATS, candlePos } from './world.js';
+import { collide, groundY, SEATS, candlePos, pewZ, seatRow } from './world.js';
 
 // 1. 씬, 카메라, 렌더러
 const scene = new THREE.Scene();
@@ -354,7 +354,7 @@ function intersectFloor(clientX, clientY) {
 // 이름표는 손가락으로 누르기 작으므로, 화면에 투영한 위치 주변을 넉넉하게 눌림 영역으로 씀
 const labelWorld = new THREE.Vector3();
 function hitSelfLabel(clientX, clientY) {
-  if (!selfLabel) return false;
+  if (!selfLabel || !selfLabel.visible) return false;
   selfLabel.getWorldPosition(labelWorld);
   const dist = camera.position.distanceTo(labelWorld);
   labelWorld.project(camera);
@@ -362,8 +362,9 @@ function hitSelfLabel(clientX, clientY) {
   const sx = (labelWorld.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-labelWorld.y * 0.5 + 0.5) * window.innerHeight;
   const ppu = window.innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-  const halfW = Math.max(0.5 * ppu, 46) + 8;
-  const halfH = Math.max(0.16 * ppu, 20) + 8;
+  // 이름표 그림 크기(가로 0.95 × 세로 0.238)만큼만 눌림 — 이름을 정확히 눌러야 열림
+  const halfW = 0.475 * ppu + 3;
+  const halfH = 0.119 * ppu + 3;
   return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - sy) <= halfH;
 }
 
@@ -414,11 +415,21 @@ function startAuto(path, done) {
 }
 function cancelAuto() { autoPath = null; autoDone = null; autoStuck = 0; }
 
+// 현재 위치(fx,fz)에서 좌석 s 까지의 경로. 이미 그 줄 앞 통로에 있으면 돌아가지 않고 옆으로 미끄러져 바로 앉음
 function buildSeatPath(s, fx, fz) {
+  const zc = pewZ(seatRow(s.id));
   const p = [];
-  if (Math.abs(fx) > 3.4) p.push({ x: 0, z: fz, free: false }); // 먼저 가운데 통로로
-  p.push({ x: 0, z: s.az, free: false });
-  p.push({ x: s.ax, z: s.az, free: false }); // 의자 앞
+  const inCorridor = fz > zc - 3.4 && fz < zc - 0.5; // 앞줄 의자 뒤 ~ 이 줄 의자 앞
+  if (!inCorridor) { // 먼저 이 줄 앞 통로로 이동
+    if (Math.abs(fx) <= 3.4) p.push({ x: fx, z: s.az, free: false }); // 가운데 통로를 따라
+    else if (Math.abs(fx) > 11.4) p.push({ x: fx, z: s.az, free: false }); // 옆 통로를 따라
+    else { p.push({ x: 0, z: fz, free: false }); p.push({ x: 0, z: s.az, free: false }); }
+  }
+  if (inCorridor && fz > zc - 2.0) { // 이미 의자 바로 앞: 방석 앞까지 옆으로만 이동
+    if (Math.abs(fx - s.x) > 0.2) p.push({ x: s.x, z: fz, free: false });
+  } else {
+    p.push({ x: s.ax, z: s.az, free: false });
+  }
   p.push({ x: s.x, z: s.z, free: true }); // 방석 위로
   return p;
 }
@@ -784,7 +795,7 @@ function animate() {
   }
 
   remote.update(dt, t, kidAvatar.position);
-  candles.update(t, kidAvatar.position);
+  candles.update(t, camera.position);
 
   renderer.render(scene, camera);
 }

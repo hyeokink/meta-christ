@@ -22,6 +22,7 @@ export function groundY(x, z) {
 export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-7.4, 7.4], halfW: 3.7 };
 export const SEAT_DX = [-2.7, -0.9, 0.9, 2.7];
 export const pewZ = (row) => PEW.z0 - row * PEW.dz;
+export const seatRow = (id) => Math.floor(id / (PEW.xs.length * SEAT_DX.length));
 
 // 좌석: (x,z)=방석 위치, (ax,az)=의자 앞 통로의 접근 지점. 앉으면 제단(-z) 쪽을 봄
 export const SEATS = [];

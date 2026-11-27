@@ -36,16 +36,15 @@ export function updatePose(parts, ps, st, dt) {
   to('closed', st === STATE.PRAY);
 
   const hands = ps.pray; // 두 손 모으기 (기도)
-  const legs = ps.sit * -1.3 + ps.kneel * 1.2;
+  const legs = ps.sit * -1.4 + ps.kneel * 1.2;
   // 감사(BOW)는 팔을 상체에 붙인 채(팔 회전 없음) 허리만 숙임 → 손이 몸통 옆에 붙어 있음
   const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * -1.2;
-  const armPivotX = ARM_X - hands * 0.11; // 손이 가슴 앞 가운데서 만나도록 어깨 피벗을 안쪽으로
   const waist = ps.bow * 0.95 + ps.pray * 0.1; // 허리 숙임
   const head = ps.pray * 0.4 + ps.bow * 0.12 + ps.kneel * 0.15; // 고개 숙임
   // 안녕(GREET): 아바타 기준 오른손(x<0 쪽 팔)을 들어 흔들고, 몸통은 반대쪽(왼쪽)으로 살짝 기울임
   const sideIn = ps.bow * 0.14; // 팔을 몸통 쪽으로 살짝 모음
-  ps.azl = ease(ps.azl, hands * 0.33 + sideIn - ps.greet * 2.3, dt);
-  ps.azr = ease(ps.azr, -(hands * 0.33 + sideIn), dt);
+  ps.azl = ease(ps.azl, hands * 0.3 + sideIn - ps.greet * 2.3, dt);
+  ps.azr = ease(ps.azr, -(hands * 0.3 + sideIn), dt);
   const wave = Math.sin(ps.t * 11) * 0.35 * ps.greet;
 
   parts.leftLegPivot.rotation.x = ease(parts.leftLegPivot.rotation.x, legs, dt);
@@ -54,14 +53,19 @@ export function updatePose(parts, ps, st, dt) {
   parts.rightArmPivot.rotation.x = ease(parts.rightArmPivot.rotation.x, armsX, dt);
   parts.leftArmPivot.rotation.z = ps.azl + wave;
   parts.rightArmPivot.rotation.z = ps.azr;
-  parts.leftArmPivot.position.x = ease(parts.leftArmPivot.position.x, -armPivotX, dt);
-  parts.rightArmPivot.position.x = ease(parts.rightArmPivot.position.x, armPivotX, dt);
+  // 기도: 어깨를 살짝 앞으로 모으고, 팔꿈치를 안쪽으로 구부려 손이 가슴 앞에서 만남 (팔꿈치가 몸통 안으로 들어가지 않음)
+  parts.leftArmPivot.position.z = ease(parts.leftArmPivot.position.z, hands * 0.075, dt);
+  parts.rightArmPivot.position.z = ease(parts.rightArmPivot.position.z, hands * 0.075, dt);
+  if (parts.leftElbow) {
+    parts.leftElbow.rotation.z = ease(parts.leftElbow.rotation.z, hands * 1.0, dt);
+    parts.rightElbow.rotation.z = ease(parts.rightElbow.rotation.z, -hands * 1.0, dt);
+  }
   parts.headGroup.rotation.x = ease(parts.headGroup.rotation.x, head, dt);
   parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);
   parts.upper.rotation.z = ease(parts.upper.rotation.z, -0.13 * ps.greet, dt);
   setEyes(parts, ps.closed);
 
-  return ps.sit * 0.30 + ps.kneel * -0.26; // 앉으면 방석 높이만큼 올라감
+  return ps.sit * 0.37 + ps.kneel * -0.26; // 앉으면 방석 위로 올라감 (다리가 방석에 묻히지 않게)
 }
 
 // 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하).
@@ -78,6 +82,9 @@ export function applyWalk(parts, cycle) {
   parts.rightArmPivot.rotation.z *= 0.7;
   parts.leftArmPivot.position.x += (-ARM_X - parts.leftArmPivot.position.x) * 0.3;
   parts.rightArmPivot.position.x += (ARM_X - parts.rightArmPivot.position.x) * 0.3;
+  parts.leftArmPivot.position.z *= 0.7;
+  parts.rightArmPivot.position.z *= 0.7;
+  if (parts.leftElbow) { parts.leftElbow.rotation.z *= 0.7; parts.rightElbow.rotation.z *= 0.7; }
   parts.headGroup.rotation.x *= 0.7;
   parts.upper.rotation.x *= 0.7;
   parts.upper.rotation.z *= 0.7;

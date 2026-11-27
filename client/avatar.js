@@ -190,9 +190,9 @@ export function createAvatar() {
   });
 
   [-1, 1].forEach((side) => {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 12), skinMat);
-    ear.scale.set(0.55, 1.15, 0.85);
-    ear.position.set(side * 0.352, -0.035, 0);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 12), skinMat);
+    ear.scale.set(0.4, 1.1, 0.8);
+    ear.position.set(side * 0.336, -0.035, 0);
     headGroup.add(ear);
   });
 
@@ -216,23 +216,26 @@ export function createAvatar() {
   upper.add(headGroup);
 
   // 3. 팔 & 다리 피벗
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.22, 0.74 - HIP, 0);
-  const leftSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.062, 0.25, 14), blackClothMat);
-  leftSleeve.position.set(0, -0.11, 0);
-  const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), skinMat);
-  leftHand.position.set(0, -0.26, 0);
-  leftArmPivot.add(leftSleeve, leftHand);
-  upper.add(leftArmPivot);
-
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.22, 0.74 - HIP, 0);
-  const rightSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.062, 0.25, 14), blackClothMat);
-  rightSleeve.position.set(0, -0.11, 0);
-  const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), skinMat);
-  rightHand.position.set(0, -0.26, 0);
-  rightArmPivot.add(rightSleeve, rightHand);
-  upper.add(rightArmPivot);
+  // 팔: 어깨 피벗 → 위팔 → 팔꿈치 피벗 → 아래팔 + 손 (팔꿈치를 구부릴 수 있음)
+  const makeArm = (x) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.74 - HIP, 0);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.061, 0.15, 14), blackClothMat);
+    upperArm.position.set(0, -0.065, 0);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.13, 0);
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.061, 12, 12), blackClothMat);
+    const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.061, 0.062, 0.15, 14), blackClothMat);
+    foreArm.position.set(0, -0.065, 0);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), skinMat);
+    hand.position.set(0, -0.13, 0);
+    elbow.add(joint, foreArm, hand);
+    pivot.add(upperArm, elbow);
+    upper.add(pivot);
+    return { pivot, elbow };
+  };
+  const { pivot: leftArmPivot, elbow: leftElbow } = makeArm(-0.22);
+  const { pivot: rightArmPivot, elbow: rightElbow } = makeArm(0.22);
 
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(-0.095, 0.41, 0);
@@ -256,7 +259,7 @@ export function createAvatar() {
 
   return {
     group: avatar,
-    parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, eyes, eyeShines },
+    parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftElbow, rightElbow, leftLegPivot, rightLegPivot, eyes, eyeShines },
     materials: { scarf: whiteScarfMat, hair: hairMat },
   };
 }

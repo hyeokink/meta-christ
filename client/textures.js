@@ -48,28 +48,71 @@ export function createMasonryTexture(baseRgb, mortarRgb, repeatX = 4, repeatY = 
 }
 
 export function createWoodGrainTexture(baseRgb, repeatX = 2, repeatY = 2) {
+  const S = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = S;
+  canvas.height = S;
   const ctx = canvas.getContext('2d');
+  let seed = baseRgb[0] * 131 + baseRgb[1] * 17 + 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const cl = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const [r, g, b] = baseRgb;
 
-  ctx.fillStyle = `rgb(${baseRgb[0]},${baseRgb[1]},${baseRgb[2]})`;
-  ctx.fillRect(0, 0, 512, 512);
-
-  for (let y = 0; y < 512; y += 3) {
-    const wave = Math.sin(y * 0.045) * 14 + Math.cos(y * 0.13) * 6;
-    ctx.strokeStyle = y % 6 === 0 ? 'rgba(20,10,5,0.16)' : 'rgba(255,220,180,0.05)';
-    ctx.lineWidth = 1.6;
+  // 판자마다 색을 조금씩 다르게
+  const planks = 8;
+  const ph = S / planks;
+  for (let i = 0; i < planks; i++) {
+    const t = (rnd() - 0.5) * 30;
+    ctx.fillStyle = `rgb(${cl(r + t)},${cl(g + t * 0.8)},${cl(b + t * 0.6)})`;
+    ctx.fillRect(0, i * ph, S, ph);
+  }
+  // 나뭇결: 가늘고 긴 물결선 (좌우로 이어지게 두 번 그림)
+  for (let n = 0; n < 760; n++) {
+    const y = rnd() * S;
+    const len = 140 + rnd() * 372;
+    const x0 = rnd() * S;
+    const amp = 1 + rnd() * 3.5;
+    const dark = rnd() < 0.62;
+    ctx.strokeStyle = dark ? `rgba(35,18,6,${0.06 + rnd() * 0.14})` : `rgba(255,224,170,${0.04 + rnd() * 0.09})`;
+    ctx.lineWidth = 0.5 + rnd() * 1.5;
+    const dy1 = (rnd() - 0.5) * 2 * amp;
+    const dy2 = (rnd() - 0.5) * 2 * amp;
+    for (const ox of [0, -S]) {
+      ctx.beginPath();
+      ctx.moveTo(x0 + ox, y);
+      ctx.bezierCurveTo(x0 + ox + len * 0.33, y + dy1, x0 + ox + len * 0.66, y + dy2, x0 + ox + len, y + (dy1 + dy2) / 2);
+      ctx.stroke();
+    }
+  }
+  // 옹이
+  for (let k = 0; k < 3; k++) {
+    const cx = 60 + rnd() * (S - 120);
+    const cy = 30 + rnd() * (S - 60);
+    for (let ring = 0; ring < 6; ring++) {
+      ctx.strokeStyle = `rgba(40,20,8,${0.28 - ring * 0.035})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 36 - ring * 5.5, 9 - ring * 1.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(40,20,8,0.4)';
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(170, y + wave, 340, y - wave, 512, y);
-    ctx.stroke();
+    ctx.ellipse(cx, cy, 5, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 판자 이음선
+  for (let i = 1; i < planks; i++) {
+    ctx.fillStyle = 'rgba(25,12,4,0.42)';
+    ctx.fillRect(0, i * ph - 1, S, 2);
+    ctx.fillStyle = 'rgba(255,225,180,0.1)';
+    ctx.fillRect(0, i * ph + 1, S, 1);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -254,8 +297,8 @@ export function createScenicPersonStainedGlass(variant = 0) {
 export function createCathedralMaterials() {
   const wallStoneTex = createMasonryTexture([108, 92, 78], [56, 47, 40], 5, 3);
   const darkStoneTex = createMasonryTexture([74, 63, 54], [40, 34, 29], 3, 4);
-  const woodTex = createWoodGrainTexture([96, 56, 30], 2, 2);
-  const darkWoodTex = createWoodGrainTexture([62, 36, 20], 2, 2);
+  const woodTex = createWoodGrainTexture([132, 86, 46], 2, 1);
+  const darkWoodTex = createWoodGrainTexture([88, 52, 27], 2, 1);
   const floorTex = createMarbleFloorTexture();
   const scenicTextures = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => createScenicPersonStainedGlass(i));
 
@@ -265,8 +308,8 @@ export function createCathedralMaterials() {
     scenicTextures,
     wallMat: new THREE.MeshStandardMaterial({ map: wallStoneTex, roughness: 0.84, metalness: 0.05 }),
     archStoneMat: new THREE.MeshStandardMaterial({ map: darkStoneTex, roughness: 0.8, metalness: 0.06 }),
-    woodMat: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.58, metalness: 0.08 }),
-    darkWoodMat: new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.54, metalness: 0.1 }),
+    woodMat: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.7, metalness: 0 }),
+    darkWoodMat: new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.7, metalness: 0 }),
     goldMat: new THREE.MeshStandardMaterial({ color: 0xdcb13c, metalness: 0.72, roughness: 0.25 }),
   };
 }

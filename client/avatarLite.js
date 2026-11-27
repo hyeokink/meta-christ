@@ -29,8 +29,8 @@ function geos() {
     eye: new THREE.SphereGeometry(0.045, 8, 8),
     leg: new THREE.CylinderGeometry(0.066, 0.06, 0.33, 8),
     shoe: new THREE.SphereGeometry(0.075, 8, 8),
-    ear: new THREE.SphereGeometry(0.06, 8, 8),
-    sleeve: new THREE.CylinderGeometry(0.06, 0.062, 0.25, 8),
+    ear: new THREE.SphereGeometry(0.05, 8, 8),
+    sleeve: new THREE.CylinderGeometry(0.06, 0.061, 0.15, 8),
     hand: new THREE.SphereGeometry(0.068, 8, 8),
   };
   return G;
@@ -130,8 +130,8 @@ export function createLiteAvatar(look = [0, 0], name = '') {
   eyeL.scale.set(0.92, 1.22, 0.42);
   eyeR.scale.set(0.92, 1.22, 0.42);
   eyeL.userData.openY = eyeR.userData.openY = 1.22;
-  add(g.ear, skinMat(), -0.352, -0.035, 0, headGroup).scale.set(0.55, 1.15, 0.85);
-  add(g.ear, skinMat(), 0.352, -0.035, 0, headGroup).scale.set(0.55, 1.15, 0.85);
+  add(g.ear, skinMat(), -0.336, -0.035, 0, headGroup).scale.set(0.4, 1.1, 0.8);
+  add(g.ear, skinMat(), 0.336, -0.035, 0, headGroup).scale.set(0.4, 1.1, 0.8);
 
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
@@ -141,22 +141,30 @@ export function createLiteAvatar(look = [0, 0], name = '') {
     group.add(pivot);
     return pivot;
   };
-  const makeArm = (x, tilt) => {
+  const makeArm = (x) => { // 어깨 → 위팔 → 팔꿈치 → 아래팔 + 손
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.74 - HIP, 0);
-    add(g.sleeve, clothMat(), 0, -0.11, 0, pivot); // 팔은 곧게 (tilt 없음)
-    add(g.hand, skinMat(), 0, -0.26, 0, pivot);
+    add(g.sleeve, clothMat(), 0, -0.065, 0, pivot);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.13, 0);
+    pivot.add(elbow);
+    add(g.sleeve, clothMat(), 0, -0.065, 0, elbow);
+    add(g.hand, skinMat(), 0, -0.13, 0, elbow);
     upper.add(pivot);
-    return pivot;
+    return { pivot, elbow };
   };
+  const armL = makeArm(-0.22);
+  const armR = makeArm(0.22);
 
   const parts = {
     upper,
     headGroup,
     eyes: [eyeL, eyeR],
     eyeShines: [],
-    leftArmPivot: makeArm(-0.22, 0.16),
-    rightArmPivot: makeArm(0.22, -0.16),
+    leftArmPivot: armL.pivot,
+    rightArmPivot: armR.pivot,
+    leftElbow: armL.elbow,
+    rightElbow: armR.elbow,
     leftLegPivot: makeLeg(-0.095),
     rightLegPivot: makeLeg(0.095),
   };

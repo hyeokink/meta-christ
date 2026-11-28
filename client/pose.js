@@ -38,7 +38,7 @@ export function updatePose(parts, ps, st, dt) {
   const hands = ps.pray; // 두 손 모으기 (기도)
   const legs = ps.sit * -1.4 + ps.kneel * 1.2;
   // 감사(BOW)는 팔을 상체에 붙인 채(팔 회전 없음) 허리만 숙임 → 손이 몸통 옆에 붙어 있음
-  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * -1.2;
+  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * -0.6;
   const waist = ps.bow * 0.95 + ps.pray * 0.1; // 허리 숙임
   const head = ps.pray * 0.4 + ps.bow * 0.12 + ps.kneel * 0.15; // 고개 숙임
   // 안녕(GREET): 아바타 기준 오른손(x<0 쪽 팔)을 들어 흔들고, 몸통은 반대쪽(왼쪽)으로 살짝 기울임
@@ -53,12 +53,14 @@ export function updatePose(parts, ps, st, dt) {
   parts.rightArmPivot.rotation.x = ease(parts.rightArmPivot.rotation.x, armsX, dt);
   parts.leftArmPivot.rotation.z = ps.azl + wave;
   parts.rightArmPivot.rotation.z = ps.azr;
-  // 기도: 어깨를 살짝 앞으로 모으고, 팔꿈치를 안쪽으로 구부려 손이 가슴 앞에서 만남 (팔꿈치가 몸통 안으로 들어가지 않음)
+  // 기도: 위팔은 몸 옆에 붙이고(팔꿈치가 들리지 않음) 팔꿈치를 구부려 손이 가슴 앞에서 만남
   parts.leftArmPivot.position.z = ease(parts.leftArmPivot.position.z, hands * 0.075, dt);
   parts.rightArmPivot.position.z = ease(parts.rightArmPivot.position.z, hands * 0.075, dt);
   if (parts.leftElbow) {
-    parts.leftElbow.rotation.z = ease(parts.leftElbow.rotation.z, hands * 1.0, dt);
-    parts.rightElbow.rotation.z = ease(parts.rightElbow.rotation.z, -hands * 1.0, dt);
+    parts.leftElbow.rotation.x = ease(parts.leftElbow.rotation.x, hands * -0.8, dt);
+    parts.rightElbow.rotation.x = ease(parts.rightElbow.rotation.x, hands * -0.8, dt);
+    parts.leftElbow.rotation.z = ease(parts.leftElbow.rotation.z, hands * 0.9, dt);
+    parts.rightElbow.rotation.z = ease(parts.rightElbow.rotation.z, -hands * 0.9, dt);
   }
   parts.headGroup.rotation.x = ease(parts.headGroup.rotation.x, head, dt);
   parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);
@@ -84,7 +86,10 @@ export function applyWalk(parts, cycle) {
   parts.rightArmPivot.position.x += (ARM_X - parts.rightArmPivot.position.x) * 0.3;
   parts.leftArmPivot.position.z *= 0.7;
   parts.rightArmPivot.position.z *= 0.7;
-  if (parts.leftElbow) { parts.leftElbow.rotation.z *= 0.7; parts.rightElbow.rotation.z *= 0.7; }
+  if (parts.leftElbow) {
+    parts.leftElbow.rotation.x *= 0.7; parts.rightElbow.rotation.x *= 0.7;
+    parts.leftElbow.rotation.z *= 0.7; parts.rightElbow.rotation.z *= 0.7;
+  }
   parts.headGroup.rotation.x *= 0.7;
   parts.upper.rotation.x *= 0.7;
   parts.upper.rotation.z *= 0.7;

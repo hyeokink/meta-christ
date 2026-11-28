@@ -14,6 +14,8 @@ export const CATHEDRAL_BOUNDS = {
   maxZ: -24 + 56 - 3.0,
 };
 
+// 아치형 창 메쉬 (업로드해 주신 고도화 버전: 곡면 세분화 64, UV 보정, 조명·톤매핑 영향 없이 색이 그대로 나옴)
+// material 을 넘기면 그 재질로 만들어 문·틀 같은 곳에도 씀
 function createArchedStainedGlassMesh(width, totalHeight, texture, material = null) {
   const archRadius = width / 2;
   const rectHeight = totalHeight - archRadius;
@@ -25,16 +27,20 @@ function createArchedStainedGlassMesh(width, totalHeight, texture, material = nu
   shape.absarc(0, -totalHeight / 2 + rectHeight, archRadius, 0, Math.PI, false);
   shape.lineTo(-archRadius, -totalHeight / 2);
 
-  const geo = new THREE.ShapeGeometry(shape, 28);
+  const geo = new THREE.ShapeGeometry(shape, 64); // 아치 곡면 세분화
   const pos = geo.attributes.position;
   const uvs = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    uvs.setXY(i, (vx + archRadius) / width, (vy + totalHeight / 2) / totalHeight);
+    const u = THREE.MathUtils.clamp((pos.getX(i) + archRadius) / width, 0, 1);
+    const v = THREE.MathUtils.clamp((pos.getY(i) + totalHeight / 2) / totalHeight, 0, 1);
+    uvs.setXY(i, u, v);
   }
+  uvs.needsUpdate = true;
+  geo.computeVertexNormals();
 
-  const mat = material || new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+  const mat = material || new THREE.MeshBasicMaterial({
+    map: texture, color: 0xffffff, side: THREE.DoubleSide, transparent: false, toneMapped: false,
+  });
   return new THREE.Mesh(geo, mat);
 }
 
@@ -125,14 +131,14 @@ export function createCathedral() {
     const wz = apseCenterZ + Math.sin(ang) * innerR;
 
     const winGroup = new THREE.Group();
-    const winW = 3.2;
-    const winH = 15.8;
+    const winW = 5.2; // 창 그림이 가로:세로 = 1:2 로 그려져 있어서 같은 비율로 맞춤
+    const winH = 10.4;
 
     const backFrame = createArchedStainedGlassMesh(winW + 0.45, winH + 0.45, darkStoneTex);
     backFrame.position.z = -0.06;
     winGroup.add(backFrame);
 
-    const glassMesh = createArchedStainedGlassMesh(winW, winH, scenicTextures[idx % scenicTextures.length]);
+    const glassMesh = createArchedStainedGlassMesh(winW, winH, scenicTextures[idx]); // 창 0~4: 베드로·마리아·예수 성심·요셉·바오로
     glassMesh.position.z = 0.04;
     winGroup.add(glassMesh);
 
@@ -214,7 +220,7 @@ export function createCathedral() {
 
       [-W / 2 + 0.06, W / 2 - 0.06].forEach((xWall, sideIdx) => {
         const dir = sideIdx === 0 ? 1 : -1;
-        const texIdx = (b * 2 + sideIdx) % scenicTextures.length;
+        const texIdx = 5 + b * 2 + sideIdx; // 창 5~14: 벽 창마다 모두 다른 성화
 
         const bayWinGroup = new THREE.Group();
 

@@ -1,4 +1,4 @@
-import { SCARF_COLORS, HAIR_COLORS } from './avatarLite.js';
+import { SCARF_COLORS, HAIR_COLORS, HAIR_STYLES, HATS, GLASSES, TOP_COLORS, BOTTOMS, BACKPACKS, normalizeLook } from './looks.js';
 import { STATE, DEFAULT_NAMES } from './shared/protocol.js';
 
 // 사용자 입력은 항상 텍스트 노드로만 넣습니다 (innerHTML 금지 → XSS 방지).
@@ -36,27 +36,31 @@ export function createUI(cb) {
   const randomName = () => DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)];
   const cleanName = (raw) =>
     Array.from(String(raw || '').normalize('NFC').replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 10).join('').trim();
-  let prefs = { name: '', look: [0, 0], ...store.get('prefs', {}) };
+  let prefs = { name: '', ...store.get('prefs', {}) };
   if (!cleanName(prefs.name)) prefs.name = randomName();
+  prefs.look = normalizeLook(prefs.look); // 예전에 저장된 [스카프, 머리색] 도 8칸으로 맞춤
   store.set('prefs', prefs);
   let look = [...prefs.look];
 
-  // ── 이름·스카프 창 (내 이름표를 눌렀을 때만 열림) ──
-  const nameInput = h('input', { type: 'text', maxlength: 10, placeholder: '이름 (익명으로 써 주세요)', autocomplete: 'off' });
-  const swatchRows = [];
-  const swatchRow = (colors, idx) => {
-    const row = h('div', { class: 'swatches' });
-    colors.forEach((c, i) => {
-      const b = h('button', { type: 'button', class: 'swatch', style: `background:${css(c)}`, 'aria-label': `색 ${i + 1}` });
-      b.addEventListener('click', () => { look[idx] = i; syncSwatches(); cb.onLook?.(look); });
+  // ── 선택 버튼 도우미: 색 동그라미(swatch) 또는 글자 칩(chip). 이름 창과 '내 모습' 창이 같은 look 값을 같이 씀 ──
+  const optionBtns = []; // [칸 번호, 값, 버튼]
+  const optionRow = (idx, items, kind) => {
+    const row = h('div', { class: kind === 'chip' ? 'chips' : 'swatches' });
+    items.forEach((it, j) => {
+      const b = kind === 'chip'
+        ? h('button', { type: 'button', class: 'chip' }, it[1])
+        : h('button', { type: 'button', class: 'swatch', style: `background:${css(it)}`, 'aria-label': `색 ${j + 1}` });
+      b.addEventListener('click', () => { look[idx] = j; syncOptions(); cb.onLook?.(look); }); // 바로 미리보기
+      optionBtns.push([idx, j, b]);
       row.append(b);
     });
-    swatchRows[idx] = row;
     return row;
   };
-  function syncSwatches() {
-    swatchRows.forEach((row, idx) => [...row.children].forEach((x, j) => x.classList.toggle('on', look[idx] === j)));
-  }
+  function syncOptions() { optionBtns.forEach(([idx, j, b]) => b.classList.toggle('on', look[idx] === j)); }
+  const group = (label, row) => h('div', { class: 'look-group' }, h('div', { class: 'row-label' }, label), row);
+
+  // ── 이름·스카프 창 (내 이름표를 눌렀을 때만 열림) ──
+  const nameInput = h('input', { type: 'text', maxlength: 10, placeholder: '이름 (익명으로 써 주세요)', autocomplete: 'off' });
   const diceBtn = h('button', { type: 'button', onclick: () => { nameInput.value = randomName(); } }, '무작위');
   const saveBtn = h('button', { type: 'button', class: 'primary' }, '저장');
   const cancelBtn = h('button', { type: 'button' }, '닫기');
@@ -65,29 +69,51 @@ export function createUI(cb) {
       h('h1', {}, '이름과 모습'),
       h('p', { class: 'sub' }, '이름은 익명으로, 개인정보는 적지 말아 주세요.'),
       h('div', { class: 'compose' }, nameInput, diceBtn),
-      h('div', { class: 'row-label' }, '스카프'), swatchRow(SCARF_COLORS, 0),
-      h('div', { class: 'row-label' }, '머리색'), swatchRow(HAIR_COLORS, 1),
+      group('스카프', optionRow(0, SCARF_COLORS, 'swatch')),
+      group('머리색', optionRow(1, HAIR_COLORS, 'swatch')),
       h('div', { class: 'compose' }, saveBtn, cancelBtn),
     ));
+
+  // ── 내 모습 꾸미기 (메뉴에서 열림). 화면 아래 시트라서 위쪽에서 아바타가 바뀌는 걸 보며 고름 ──
+  const saveLookBtn = h('button', { type: 'button', class: 'primary' }, '저장');
+  const cancelLookBtn = h('button', { type: 'button' }, '닫기');
+  const lookDlg = h('div', { id: 'look-dlg', hidden: true },
+    h('div', { class: 'look-head' }, h('strong', {}, '내 모습 꾸미기'), h('span', { class: 'hint' }, ' 고르면 바로 보여요. 화면을 돌려 볼 수도 있어요.')),
+    group('머리 모양', optionRow(2, HAIR_STYLES, 'chip')),
+    group('머리색', optionRow(1, HAIR_COLORS, 'swatch')),
+    group('모자', optionRow(3, HATS, 'chip')),
+    group('안경', optionRow(4, GLASSES, 'chip')),
+    group('옷 색', optionRow(5, TOP_COLORS, 'swatch')),
+    group('하의', optionRow(6, BOTTOMS, 'chip')),
+    group('가방', optionRow(7, BACKPACKS, 'chip')),
+    group('스카프·모자 색', optionRow(0, SCARF_COLORS, 'swatch')),
+    h('div', { class: 'compose' }, saveLookBtn, cancelLookBtn));
+
+  function revertLook() { look = [...prefs.look]; syncOptions(); cb.onLook?.(look); }
   function openProfile() {
+    if (!lookDlg.hidden) closeLook();
     nameInput.value = prefs.name;
     look = [...prefs.look];
-    syncSwatches();
+    syncOptions();
     profileCard.hidden = false;
   }
-  function closeProfile() {
-    profileCard.hidden = true;
+  function closeProfile() { profileCard.hidden = true; revertLook(); }
+  function openLook() {
+    if (!profileCard.hidden) closeProfile();
     look = [...prefs.look];
-    cb.onLook?.(look);
+    syncOptions();
+    lookDlg.hidden = false;
   }
-  saveBtn.addEventListener('click', () => {
-    const name = cleanName(nameInput.value) || randomName();
+  function closeLook() { lookDlg.hidden = true; revertLook(); }
+  const commit = (name) => {
     prefs = { name, look: [...look] };
     store.set('prefs', prefs);
-    profileCard.hidden = true;
     cb.onProfile?.({ name, look: [...look] });
-  });
+  };
+  saveBtn.addEventListener('click', () => { profileCard.hidden = true; commit(cleanName(nameInput.value) || randomName()); });
+  saveLookBtn.addEventListener('click', () => { lookDlg.hidden = true; commit(prefs.name); });
   cancelBtn.addEventListener('click', closeProfile);
+  cancelLookBtn.addEventListener('click', closeLook);
   // 창이 아닌 바깥(어두운 배경)을 누르면 저장하지 않고 닫음
   profileCard.addEventListener('pointerdown', (e) => { if (e.target === profileCard) closeProfile(); });
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
@@ -155,6 +181,7 @@ export function createUI(cb) {
   function applySettings() { cb.onSettings?.({ ...settings }); }
   const menuPanel = h('div', { id: 'menu-panel', hidden: true },
     musicBtn,
+    h('button', { type: 'button', onclick: () => { toggleMenu(false); openLook(); } }, '내 모습 꾸미기'),
     toggle('quiet', '조용한 모드 (다른 사람 발소리·동작 소리 끄기)'),
     toggle('hideOthers', '다른 사람 숨기기'),
     toggle('labels', '이름표 보기'),
@@ -217,7 +244,7 @@ export function createUI(cb) {
     setTimeout(() => t.remove(), 4500);
   }
 
-  document.body.append(profileCard, candleDlg, fan, menuBtn, menuPanel, toasts, careBox);
+  document.body.append(profileCard, lookDlg, candleDlg, fan, menuBtn, menuPanel, toasts, careBox);
   applySettings();
 
   return {
@@ -226,8 +253,8 @@ export function createUI(cb) {
     openCandle,
     toast,
     setProfile({ name, look: lk }) { // 서버가 정한 값(이름 필터·대기시간)으로 내 정보를 되돌릴 때
-      prefs = { name, look: [...lk] };
-      look = [...lk];
+      prefs = { name, look: normalizeLook(lk) };
+      look = [...prefs.look];
       store.set('prefs', prefs);
     },
     setMusic(on) {
@@ -263,5 +290,6 @@ export function createUI(cb) {
     },
     initialName: prefs.name,
     initialLook: [...prefs.look],
+    openLook,
   };
 }

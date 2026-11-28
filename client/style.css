@@ -230,3 +230,17 @@ textarea {
 }
 textarea::placeholder { color: rgba(255, 243, 209, 0.5); }
 .panel { max-width: calc(100vw - 84px); }
+
+/* 내 모습 꾸미기: 화면 아래 시트 (위쪽에서 아바타가 바뀌는 걸 볼 수 있게 전체를 덮지 않음) */
+#look-dlg {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; max-height: 46vh; overflow-y: auto;
+  background: rgba(28, 22, 18, 0.95); border-top: 1px solid rgba(255, 224, 178, 0.3);
+  border-radius: 16px 16px 0 0; padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 8px; color: #f8f4ee; backdrop-filter: blur(8px);
+}
+#look-dlg .look-head { font-size: 14px; }
+#look-dlg .hint { font-size: 11px; color: #bfb299; }
+.look-group { display: flex; flex-direction: column; gap: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 5px 10px; font-size: 12px; }
+.chip.on { background: rgba(220, 177, 60, 0.5); border-color: rgba(255, 224, 138, 0.9); }

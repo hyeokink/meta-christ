@@ -15,6 +15,8 @@ export class RemotePlayers {
     this.hiddenAll = false; // '다른 사람 숨기기'
     this.labelsOn = true;
     this._acc = 0;
+    this._now = 0;
+    this.focus = null;
     this.onSound = null; // (종류 'step'|'greet'|'thanks', 내게서의 거리, 걸음 번호) — app.js 가 소리를 냄
   }
 
@@ -23,41 +25,52 @@ export class RemotePlayers {
     this.map.clear();
   }
 
+  // 아바타(메시·이름표 텍스처)는 '그려질 때만' 만들고, 10초 넘게 안 보이면 다시 해제함.
+  // 방에 100명이 있어도 실제로 만들어져 있는 건 가까운 visibleCap 명 정도라 메모리가 크게 줄어듦.
   add(info) {
     if (this.map.has(info.id)) this.remove(info.id);
-    const av = createLiteAvatar(info.look, info.name);
     const x = info.x || 0;
     const z = info.z || 0;
     const ry = info.ry || 0;
-    av.group.position.set(x, 0, z);
-    av.group.rotation.y = ry;
-    this.scene.add(av.group);
     const p = {
-      id: info.id, name: info.name, av,
+      id: info.id, name: info.name, look: info.look, av: null, hiddenAt: this._now,
       x, z, ry, tx: x, tz: z, tr: ry, st: info.st || 0,
-      aoiHidden: false, capHidden: false, pose: createPoseState(),
+      aoiHidden: false, capHidden: true, pose: createPoseState(),
       cycle: Math.random() * 6, dist: 0, gy: 0, stepIdx: 0,
       prevSt: info.st || 0, bubbleText: '', bubbleUntil: 0, bubbleShown: '',
     };
     this.map.set(p.id, p);
-    this._vis(p);
+    if (this.focus) this._rank(this.focus); // 가까운 사람이면 바로 나타나게
+  }
+
+  _make(p) {
+    const av = createLiteAvatar(p.look, p.name);
+    av.group.position.set(p.x, p.gy, p.z);
+    av.group.rotation.y = p.ry;
+    this.scene.add(av.group);
+    p.av = av;
+    p.bubbleShown = '';
+  }
+
+  _release(p) {
+    if (!p.av) return;
+    this.scene.remove(p.av.group);
+    disposeLiteAvatar(p.av);
+    p.av = null;
   }
 
   // 이름·스카프·머리색이 바뀌면 아바타만 새로 만들고 위치/표시 상태는 그대로 둠
   updateProfile(info) {
     const p = this.map.get(info.id);
     if (!p) { this.add(info); return; }
-    const old = p.av;
-    const av = createLiteAvatar(info.look, info.name);
-    av.group.position.copy(old.group.position);
-    av.group.rotation.y = old.group.rotation.y;
-    this.scene.remove(old.group);
-    disposeLiteAvatar(old);
-    this.scene.add(av.group);
-    p.av = av;
     p.name = info.name;
-    p.bubbleShown = ''; // 새 아바타에는 말풍선이 없으니 다음 프레임에 다시 붙임
-    this._vis(p);
+    p.look = info.look;
+    if (p.av) { // 지금 그려지고 있으면 위치는 그대로 두고 몸만 다시 만듦
+      const vis = p.av.group.visible;
+      this._release(p);
+      this._make(p);
+      p.av.group.visible = vis;
+    }
   }
 
   remove(id) {
@@ -67,10 +80,7 @@ export class RemotePlayers {
     this.map.delete(id);
   }
 
-  _dispose(p) {
-    this.scene.remove(p.av.group);
-    disposeLiteAvatar(p.av);
-  }
+  _dispose(p) { this._release(p); }
 
   applySnapshot({ updates, hides }) {
     for (const u of updates) {
@@ -103,7 +113,10 @@ export class RemotePlayers {
   setLabels(on) { this.labelsOn = on; }
 
   _vis(p) {
-    p.av.group.visible = !this.hiddenAll && !p.aoiHidden && !p.capHidden && !this.blocked.has(p.id);
+    const want = !this.hiddenAll && !p.aoiHidden && !p.capHidden && !this.blocked.has(p.id);
+    if (want && !p.av) this._make(p);
+    if (p.av) p.av.group.visible = want;
+    p.hiddenAt = want ? 0 : (p.hiddenAt || this._now);
   }
 
   // 이 좌석(방석)에 누군가 앉아 있는지
@@ -117,10 +130,16 @@ export class RemotePlayers {
   }
 
   update(dt, time, focus) {
+    this._now = time;
+    this.focus = focus;
     const k = 1 - Math.exp(-dt * 12);
     for (const p of this.map.values()) {
+      if (!p.av || !p.av.group.visible) { // 안 보이는 동안은 계산 생략, 오래 안 보이면 아바타를 해제
+        p.x = p.tx; p.z = p.tz; p.ry = p.tr;
+        if (p.av && p.hiddenAt && time - p.hiddenAt > 10) this._release(p);
+        continue;
+      }
       const g = p.av.group;
-      if (!g.visible) { p.x = p.tx; p.z = p.tz; p.ry = p.tr; continue; } // 안 보이는 동안은 계산 생략
       const dx = p.tx - p.x;
       const dz = p.tz - p.z;
       const d = Math.hypot(dx, dz);
@@ -180,7 +199,7 @@ export class RemotePlayers {
     arr.forEach((p, i) => {
       p.capHidden = i >= this.visibleCap;
       this._vis(p);
-      if (p.av.label) p.av.label.visible = this.labelsOn && !p.capHidden && p.dist < 9 && !p.bubbleShown;
+      if (p.av?.label) p.av.label.visible = this.labelsOn && !p.capHidden && p.dist < 9 && !p.bubbleShown;
     });
   }
 }

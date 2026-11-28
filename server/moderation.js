@@ -1,3 +1,5 @@
+import { LOOK_SIZES } from '../client/shared/protocol.js';
+
 // 닉네임/채팅/기도 제목 정리와 간단한 필터.
 // 완벽한 필터는 불가능하므로 신고·차단·임시 뮤트(server.js)와 함께 사용합니다.
 const extra = (process.env.EXTRA_BANNED || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -32,7 +34,7 @@ export function sanitizeLook(raw) {
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 && n < max ? n : 0;
   };
-  return [int(a[0], 6), int(a[1], 4)]; // [스카프색, 머리색]
+  return LOOK_SIZES.map((max, i) => int(a[i], max)); // [스카프색, 머리색, 머리모양, 모자, 안경, 옷색, 하의, 가방]
 }
 
 // 반환: { ok:true, text } | { ok:false, reason: 'empty'|'link'|'filtered' }

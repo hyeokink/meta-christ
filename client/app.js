@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CATHEDRAL_BOUNDS, createCathedral } from './cathedral.js';
-import { createAvatar } from './avatar.js?v=8';
+import { createAvatar, disposeAvatar } from './avatar.js?v=9';
 import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleStands } from './candles.js';
 import { createUI } from './ui.js';
-import { SCARF_COLORS, HAIR_COLORS, makeLabel, setBubble } from './avatarLite.js';
+import { makeLabel, setBubble } from './avatarLite.js';
+import { SCARF_COLORS, HAIR_COLORS, TOP_COLORS, lookToConfig, structureKey, loadSavedLook, normalizeLook } from './looks.js';
 import { BOUNDS, STATE, clampToWorld } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
 import { collide, groundY, SEATS, candlePos, pewZ, seatRow } from './world.js';
@@ -21,7 +22,9 @@ const camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, window.innerWid
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// 휴대폰은 화면 픽셀이 매우 촘촘해서 2배로 그리면 그리는 양이 4배가 됨 → 1.5 까지만 (메모리·발열 절약)
+const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarsePointer ? 1.5 : 2));
 document.body.appendChild(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -51,8 +54,14 @@ scene.add(apseLight);
 const { group: cathedralGroup, flames, cushions } = createCathedral();
 scene.add(cathedralGroup);
 
-const { group: kidAvatar, parts, materials } = createAvatar();
-const { headGroup } = parts;
+// 내 아바타: 저장된 '모습(look)'으로 만듦. 모습이 바뀌면 rebuildAvatar 로 새로 만들고 이전 것은 해제함
+let myLook = loadSavedLook();
+let avatarObj = createAvatar(lookToConfig(myLook));
+let kidAvatar = avatarObj.group;
+let parts = avatarObj.parts;
+let materials = avatarObj.materials;
+let headGroup = parts.headGroup;
+let builtLookKey = structureKey(myLook);
 
 const startAvatarPos = new THREE.Vector3(0, 0, 16);
 const AVATAR_PIVOT_Y = 1.05;
@@ -64,7 +73,7 @@ let selfLabel = null;
 let bubbleText = '';
 let bubbleUntil = 0; // 말풍선을 보이는 시각(ms)
 let bubbleShown = '';
-const SELF_LABEL_Y = 1.72;
+const SELF_LABEL_Y = 1.78;
 function setSelfLabel(name) {
   if (selfLabel) {
     kidAvatar.remove(selfLabel);
@@ -469,7 +478,6 @@ const poseState = createPoseState();
 let emote = 0;
 let joined = false;
 let selfId = 0;
-let myLook = [0, 0];
 let myName = '';
 let mySlot = -1; // 내가 켠 촛불 번호 (없으면 -1). 한 사람당 하나
 let emoteEnd = 0; // 안녕·감사는 이 시각(ms)까지만 유지
@@ -486,9 +494,35 @@ const uid = (() => {
   } catch { return ''; }
 })();
 
+// 머리 모양·모자·안경·하의·가방이 바뀌면 아바타를 새로 만들고, 색만 바뀌면 재질 색만 바꿈
+function rebuildAvatar(L) {
+  const old = avatarObj;
+  const av = createAvatar(lookToConfig(L));
+  av.group.position.copy(old.group.position);
+  av.group.rotation.copy(old.group.rotation);
+  scene.add(av.group);
+  scene.remove(old.group);
+  disposeAvatar(old); // 이전 몸의 지오메트리·재질·이름표 텍스처를 GPU 에서 해제 (안 하면 바꿀 때마다 메모리가 쌓임)
+  avatarObj = av;
+  kidAvatar = av.group;
+  parts = av.parts;
+  materials = av.materials;
+  headGroup = parts.headGroup;
+  builtLookKey = structureKey(L);
+  bubbleShown = '';
+  selfLabel = null;
+  setSelfLabel(myName);
+}
 function applyLook(look) {
-  materials.scarf.color.setHex(SCARF_COLORS[look[0]] ?? SCARF_COLORS[0]);
-  materials.hair.color.setHex(HAIR_COLORS[look[1]] ?? HAIR_COLORS[0]);
+  const L = normalizeLook(look);
+  if (structureKey(L) !== builtLookKey) rebuildAvatar(L);
+  materials.scarf.color.setHex(SCARF_COLORS[L[0]]);
+  materials.hat.color.setHex(SCARF_COLORS[L[0]]);
+  materials.hair.color.setHex(HAIR_COLORS[L[1]]);
+  const top = TOP_COLORS[L[5]];
+  materials.top.color.setHex(top);
+  materials.bottom.color.setHex(top);
+  materials.pelvis.color.setHex(top);
 }
 
 function doEmote(st) {
@@ -598,7 +632,7 @@ net.on('joined', (m) => remote.add(m.p));
 net.on('profile', (m) => {
   if (m.p.id === selfId) { // 서버가 확정한 값이 기준 (이름 필터·대기시간에 걸리면 되돌아옴)
     if (m.p.name !== myName) { myName = m.p.name; setSelfLabel(myName); }
-    if (m.p.look[0] !== myLook[0] || m.p.look[1] !== myLook[1]) { myLook = m.p.look; applyLook(myLook); }
+    if (m.p.look.join() !== myLook.join()) { myLook = normalizeLook(m.p.look); applyLook(myLook); }
     ui.setProfile({ name: myName, look: myLook });
   } else {
     remote.updateProfile(m.p);
@@ -637,6 +671,13 @@ function netTick(dt, isMoving) {
 }
 
 // 6. 애니메이션 루프
+// 매 프레임 new 를 하면 휴대폰에서 가비지 컬렉션 때문에 끊기므로 임시 벡터를 재사용
+const _moveDir = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _tmpA = new THREE.Vector3();
+const _tmpB = new THREE.Vector3();
 const clock = new THREE.Clock();
 const moveSpeed = 4.6; // shared/protocol.js 의 MAX_SPEED 와 같은 값
 let walkCycle = 0;
@@ -652,7 +693,7 @@ function animate() {
     f.scale.x = 1 + Math.cos(t * 7 + idx) * 0.08;
   });
 
-  const moveDir = new THREE.Vector3(0, 0, 0);
+  const moveDir = _moveDir.set(0, 0, 0);
 
   let keyX = 0;
   let keyY = 0;
@@ -661,11 +702,11 @@ function animate() {
   if (keysPressed.ArrowUp) keyY -= 1;
   if (keysPressed.ArrowDown) keyY += 1;
 
-  const camForward = new THREE.Vector3();
+  const camForward = _camForward;
   camera.getWorldDirection(camForward);
   camForward.y = 0;
   if (camForward.lengthSq() > 0.0001) camForward.normalize();
-  const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+  const camRight = _camRight.crossVectors(camForward, _up).normalize();
 
   if (keyX !== 0 || keyY !== 0) {
     const kLen = Math.hypot(keyX, keyY);
@@ -676,7 +717,7 @@ function animate() {
     moveDir.addScaledVector(camForward, -padVec.y);
     tapTarget = null;
   } else if (tapTarget) {
-    const toTarget = tapTarget.clone().sub(kidAvatar.position);
+    const toTarget = _tmpA.copy(tapTarget).sub(kidAvatar.position);
     toTarget.y = 0;
     if (toTarget.length() > 0.3) {
       moveDir.copy(toTarget.normalize());
@@ -684,7 +725,7 @@ function animate() {
       tapTarget = null;
     }
   } else if (cursorFollowEnabled && cursorGroundTarget) {
-    const toCursor = cursorGroundTarget.clone().sub(kidAvatar.position);
+    const toCursor = _tmpA.copy(cursorGroundTarget).sub(kidAvatar.position);
     toCursor.y = 0;
     if (toCursor.length() > 0.5) {
       moveDir.copy(toCursor.normalize());
@@ -699,7 +740,7 @@ function animate() {
       cancelAuto();
     } else {
       freeMove = wp.free;
-      const to = new THREE.Vector3(wp.x - kidAvatar.position.x, 0, wp.z - kidAvatar.position.z);
+      const to = _tmpB.set(wp.x - kidAvatar.position.x, 0, wp.z - kidAvatar.position.z);
       const d = to.length();
       if (d < 0.1) {
         autoPath.shift();

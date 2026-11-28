@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createCathedralMaterials, createOrnamentTexture, createRoseWindowTexture } from './textures.js';
 import { SEATS } from './world.js';
 import { createFlameGeometry } from './candles.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const CATHEDRAL_BOUNDS = {
   width: 28,
@@ -55,6 +56,33 @@ function createPointedArchPoints(spanHalf, springY, peakY, steps = 20) {
     pts.push(new THREE.Vector3(x, y, 0));
   }
   return pts;
+}
+
+// 같은 재질을 쓰는 '움직이지 않는' 메시를 하나로 합쳐서 그리기 호출(draw call)을 크게 줄임.
+// (의자 20줄·기둥·늑골·난간 등 낱개 메시가 수백 개였음 → 재질 수만큼으로). 불꽃·인스턴스 메시·재질이 하나뿐인 창은 그대로 둠.
+function mergeStatic(root, keep) {
+  root.updateMatrixWorld(true);
+  const byMat = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || keep.has(o) || o.matrixWorld.determinant() < 0) return;
+    (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(o);
+  });
+  for (const [material, list] of byMat) {
+    if (list.length < 2) continue;
+    let geos = list.map((m) => {
+      const g = m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      Object.keys(g.attributes).forEach((n) => { if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); });
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      return g;
+    });
+    if (geos.some((g) => g.index) && geos.some((g) => !g.index)) geos = geos.map((g) => (g.index ? g.toNonIndexed() : g));
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    list.forEach((m) => { m.parent.remove(m); m.geometry.dispose(); });
+    root.add(new THREE.Mesh(merged, material));
+  }
 }
 
 export function createCathedral() {
@@ -537,6 +565,8 @@ export function createCathedral() {
       group.add(leg);
     });
   });
+
+  mergeStatic(group, new Set(flames));
 
   return { group, flames, cushions: { mesh: cushionMesh, seats: SEATS } };
 }

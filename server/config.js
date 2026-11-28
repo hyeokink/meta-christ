@@ -10,9 +10,9 @@ const tier = env.TIER === 'paid' ? 'paid' : 'free';
 
 const PROFILES = {
   // Render Free(0.1 CPU, 512MB, 월 5GB 전송)에 맞춘 보수적 값
-  free: { maxTotal: 100, maxPerRoom: 100, tickHz: 5, aoiRadius: 20, visibleCap: 40, bandwidthBudgetGB: 4.5 },
+  free: { maxTotal: 100, maxPerRoom: 100, tickHz: 5, aoiRadius: 20, visibleCap: 24, bandwidthBudgetGB: 4.5 }, // visibleCap: 한 화면에 그리는 다른 사람 수 (많을수록 모바일이 느려짐)
   // Render Starter 이상 + 방 여러 개
-  paid: { maxTotal: 400, maxPerRoom: 80, tickHz: 10, aoiRadius: 0, visibleCap: 60, bandwidthBudgetGB: 0 },
+  paid: { maxTotal: 400, maxPerRoom: 80, tickHz: 10, aoiRadius: 0, visibleCap: 40, bandwidthBudgetGB: 0 },
 };
 const P = PROFILES[tier];
 

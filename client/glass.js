@@ -783,7 +783,7 @@ export function createWindowTexture(index, scale = GLASS_SCALE) {
   const tex = new THREE.CanvasTexture(createWindowCanvas(index, scale));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4; // 8 은 휴대폰에서 비싸고 눈에 띄는 차이가 거의 없음
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;

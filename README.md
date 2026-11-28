@@ -10,7 +10,7 @@ server/   Node + ws 실시간 서버
 ```bash
 cd server && npm install
 MASS_DEMO=1 npm start        # http://localhost:10000  (MASS_DEMO=1: 미사 진행 표시를 항상 켬)
-npm test                     # 서버 스모크 테스트 17개
+npm test                     # 서버 스모크 테스트 22개
 ```
 브라우저 탭 2개를 열어 서로 보이는지 확인하세요.
 

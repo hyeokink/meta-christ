@@ -4,7 +4,6 @@
 //  - eyes: 눈 메시 배열 (userData.openY 가 뜬 상태의 세로 크기)
 import { STATE } from './shared/protocol.js';
 
-const ARM_X = 0.22; // 어깨 피벗의 기본 x (avatar.js / avatarLite.js 와 같은 값)
 
 export const WALK_RATE = 8.0; // 걸음 주기(rad/s). 이동 속도 4.6 에 맞춘 값
 
@@ -67,13 +66,13 @@ export function updatePose(parts, ps, st, dt) {
   parts.upper.rotation.z = ease(parts.upper.rotation.z, -0.13 * ps.greet, dt);
   setEyes(parts, ps.closed);
 
-  return ps.sit * 0.37 + ps.kneel * -0.26; // 앉으면 방석 위로 올라감 (다리가 방석에 묻히지 않게)
+  return ps.sit * 0.38 + ps.kneel * -0.26; // 앉으면 방석 위로 올라감 (다리가 방석에 묻히지 않게)
 }
 
 // 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하).
 // 다리를 벌릴수록 엉덩이가 낮아지므로 그만큼 내려서 발이 바닥에서 뜨지 않게 합니다.
 // (0.13 은 신발 모양까지 감안해 발바닥이 바닥에 맞도록 실측해 정한 값)
-const WALK_DROP = 0.13;
+const WALK_DROP = 0.08;
 export function applyWalk(parts, cycle) {
   const swing = Math.sin(cycle) * 0.72;
   parts.leftLegPivot.rotation.x = swing;
@@ -82,8 +81,6 @@ export function applyWalk(parts, cycle) {
   parts.rightArmPivot.rotation.x = swing * 0.85;
   parts.leftArmPivot.rotation.z *= 0.7;
   parts.rightArmPivot.rotation.z *= 0.7;
-  parts.leftArmPivot.position.x += (-ARM_X - parts.leftArmPivot.position.x) * 0.3;
-  parts.rightArmPivot.position.x += (ARM_X - parts.rightArmPivot.position.x) * 0.3;
   parts.leftArmPivot.position.z *= 0.7;
   parts.rightArmPivot.position.z *= 0.7;
   if (parts.leftElbow) {

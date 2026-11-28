@@ -97,6 +97,15 @@ try {
   A.send({ t: 'profile', name: '새 이름', look: [2, 1] }); await sleep(100);
   check('이름·스카프 변경이 같은 방에 전달', B.json.some((m) => m.t === 'profile' && m.p.name === '새 이름' && m.p.look[0] === 2));
 
+  await sleep(3100); // 프로필 변경 대기시간(3초)
+  A.send({ t: 'profile', name: '새 이름', look: [2, 1, 3, 1, 2, 4, 1, 1] }); await sleep(100);
+  const lk = B.json.filter((m) => m.t === 'profile').pop()?.p.look;
+  check('액세서리까지 8칸 모습이 전달', Array.isArray(lk) && lk.join() === '2,1,3,1,2,4,1,1', JSON.stringify(lk));
+  await sleep(3100);
+  A.send({ t: 'profile', name: '새 이름', look: [99, -1, 'x', 9, 9, 9, 9, 9] }); await sleep(100);
+  const bad = B.json.filter((m) => m.t === 'profile').pop()?.p.look;
+  check('범위를 벗어난 모습 값은 0 으로 정리', Array.isArray(bad) && bad.every((v) => v === 0) && bad.length === 8, JSON.stringify(bad));
+
   C.ws.close(); await sleep(200);
   check('퇴장 시 left 전달', A.json.some((m) => m.t === 'left' && m.id === C.id));
 

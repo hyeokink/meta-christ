@@ -22,6 +22,10 @@ export const MAX_SPEED = 4.6;
 // GREET(인사)·BOW(감사)는 보내는 쪽이 잠깐 유지했다가 IDLE 로 돌아옵니다. PRAY 는 움직일 때까지 유지.
 export const STATE = { IDLE: 0, WALK: 1, SIT: 2, KNEEL: 3, PRAY: 4, GREET: 5, BOW: 6 };
 
+// 아바타 모습(look): 작은 정수 배열. 각 칸이 가질 수 있는 값의 개수. 뜻은 client/looks.js 에서 붙임.
+//  [스카프색, 머리색, 머리모양, 모자, 안경, 옷색, 하의, 가방]
+export const LOOK_SIZES = [6, 4, 6, 4, 3, 6, 3, 2];
+
 // 처음 입장할 때 무작위로 붙는 이름 (본인이 이름표를 눌러 바꿀 수 있음, 최대 10자)
 export const DEFAULT_NAMES = [
   '조용한 신자', '신실한 신자', '신자', '평온한 신자', '따뜻한 신자',

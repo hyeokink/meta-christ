@@ -114,15 +114,40 @@ window.resetAvatarPos = function () {
 
 // 4. 사운드 (발소리 · 동작 소리 · 파이프 오르간 성가)
 let audioCtx = null;
+let sfxBus = null; // 효과음 공용 출구: 음량 보정 + 갑자기 커지는 소리 방지
+let audioPrimed = false;
 function ensureAudioCtx() {
   if (!audioCtx) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
     audioCtx = new AudioCtx();
+    audioCtx.onstatechange = () => console.log('[audio] state:', audioCtx.state);
+    const comp = audioCtx.createDynamicsCompressor();
+    const gain = audioCtx.createGain();
+    gain.gain.value = 1.8;
+    gain.connect(comp);
+    comp.connect(audioCtx.destination);
+    sfxBus = gain;
   }
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); // suspended 뿐 아니라 interrupted(iOS) 도 다시 깨움
 }
-// 어떤 첫 터치/키 입력에서도 소리가 풀리도록 (모바일 브라우저는 사용자 입력 뒤에만 소리를 허용)
-['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, ensureAudioCtx, { passive: true }));
+// 브라우저는 '사용자 입력' 안에서만 소리를 허용함. 입력이 있을 때마다 켜져 있는지 확인하고, 안 켜졌으면 다시 깨움.
+function unlockAudio() {
+  ensureAudioCtx();
+  if (!audioCtx) return;
+  if (audioCtx.state !== 'running' || !audioPrimed) {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iOS: 무음 스위치가 켜져 있어도 재생
+      const s = audioCtx.createBufferSource(); // 무음 한 샘플을 흘려 보내 잠금을 풂 (Safari)
+      s.buffer = audioCtx.createBuffer(1, 1, 22050);
+      s.connect(audioCtx.destination);
+      s.start(0);
+      audioPrimed = true;
+    } catch (e) { /* 무시 */ }
+  }
+}
+['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach((ev) => window.addEventListener(ev, unlockAudio, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); });
 
 // 짧은 톤 하나: f0 → f1 로 미끄러지며 attack 후 감쇠
 function tone({ f0, f1 = f0, at = 0, dur = 0.1, vol = 0.05, type = 'sine' }) {
@@ -138,7 +163,7 @@ function tone({ f0, f1 = f0, at = 0, dur = 0.1, vol = 0.05, type = 'sine' }) {
     gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.012, dur * 0.2));
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(sfxBus || audioCtx.destination);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   } catch (e) {}
@@ -253,6 +278,7 @@ function stopMusic() {
 function toggleMusic() {
   if (musicOn) stopMusic(); else startMusic();
   ui.setMusic(musicOn);
+  if (musicOn) setTimeout(() => { if (audioCtx && audioCtx.state !== 'running') ui.toast('브라우저가 소리를 막고 있어요. 이 사이트의 소리 허용, 기기 음량, 무음 모드를 확인해 주세요.'); }, 900);
 }
 
 // 5. 이동 입력 (패드 + 키보드 + 바닥 탭 + 커서)
@@ -340,7 +366,7 @@ let cursorGroundTarget = null;
 window.toggleCursorMove = function () {
   cursorFollowEnabled = !cursorFollowEnabled;
   const btn = document.getElementById('cursor-btn');
-  btn.textContent = cursorFollowEnabled ? '커서 따라가기: 켬' : '커서 따라가기: 끔';
+  if (btn) btn.textContent = cursorFollowEnabled ? '커서 따라가기: 켬' : '커서 따라가기: 끔';
   if (!cursorFollowEnabled) cursorGroundTarget = null;
 };
 

@@ -12,9 +12,9 @@ export const resetPose = (ps) => {
   ps.sit = 0; ps.kneel = 0; ps.pray = 0; ps.greet = 0; ps.bow = 0; ps.closed = 0; ps.azl = 0; ps.azr = 0;
 };
 
-// 기도 자세(최종 모습): 두 팔을 앞으로 내밀어 손을 맞잡고, 팔꿈치를 굽혀 손이 턱·얼굴 앞에 오게 한 채 허리를 숙임.
+// 기도 자세(최종 모습): 두 팔을 앞으로 내밀어 손을 맞잡고, 팔꿈치를 굽혀 손이 턱·얼굴 앞에 오게 한 채 고개를 숙임.
 // (3D 로 손 위치를 직접 계산해 구한 값: 손이 서로 닿고 머리와 겹치지 않음)
-const PRAY = { shoulderX: -1.5, shoulderZ: 0.7, elbowX: -0.8, waist: 0.7, head: 0.35 };
+const PRAY = { shoulderX: -1.5, shoulderZ: 0.7, elbowX: -0.8, waist: 0, head: 0.6 }; // 허리는 숙이지 않고 고개만 숙임
 
 const ease = (cur, target, dt) => cur + (target - cur) * Math.min(1, dt * 10);
 

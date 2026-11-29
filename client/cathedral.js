@@ -447,41 +447,48 @@ export function createCathedral() {
   group.add(backRail);
 
   // 큰 문 (안쪽에서 보면 -z 방향을 향하도록 π 회전)
-  // 성가대석 보(바닥에서 7.4m)와 바닥판 아래에 문 전체가 들어오도록 크기를 줄임 (예전엔 위쪽이 성가대석에 잘렸음)
-  const dw = 4.4;
-  const dh = 6.0;
+  // 성가대석 보(바닥에서 7.4m) 아래에 문 전체가 들어오도록 높이를 맞춤 (문틀 윗면 약 7.0m)
+  const dw = 4.6;
+  const dh = 6.4;
   const door = new THREE.Group();
   door.position.set(0, 0, innerZ - 0.04);
   door.rotation.y = Math.PI;
   group.add(door);
-  const doorFrame = createArchedStainedGlassMesh(dw + 1.4, dh + 0.9, null, archStoneMat);
-  doorFrame.position.set(0, (dh + 0.9) / 2, 0);
-  door.add(doorFrame);
-  const doorPanel = createArchedStainedGlassMesh(dw, dh, null, darkWoodMat);
+  // 네모난 문: 돌 문틀(좌우 기둥 + 위 가로대) + 두 짝 나무문
+  const frameT = 0.5;
+  const doorFrameL = new THREE.Mesh(new THREE.BoxGeometry(frameT, dh + frameT, 0.16), archStoneMat);
+  doorFrameL.position.set(-(dw + frameT) / 2, (dh + frameT) / 2, 0);
+  door.add(doorFrameL);
+  const doorFrameR = doorFrameL.clone();
+  doorFrameR.position.x = (dw + frameT) / 2;
+  door.add(doorFrameR);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(dw + frameT * 2, frameT, 0.2), archStoneMat);
+  lintel.position.set(0, dh + frameT / 2, 0.02);
+  door.add(lintel);
+  const lintelTrim = new THREE.Mesh(new THREE.BoxGeometry(dw + frameT * 2 + 0.1, 0.1, 0.24), goldMat);
+  lintelTrim.position.set(0, dh + frameT + 0.02, 0.02);
+  door.add(lintelTrim);
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(dw, dh, 0.1), darkWoodMat);
   doorPanel.position.set(0, dh / 2, 0.04);
   door.add(doorPanel);
-  const rectH = dh - dw / 2;
-  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.08, rectH, 0.06), woodMat);
-  seam.position.set(0, rectH / 2, 0.09);
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.08, dh, 0.06), woodMat);
+  seam.position.set(0, dh / 2, 0.09);
   door.add(seam);
   [-1.7, -1.1, -0.55, 0.55, 1.1, 1.7].forEach((gx) => {
-    const groove = new THREE.Mesh(new THREE.BoxGeometry(0.03, rectH - 0.4, 0.03), woodMat);
-    groove.position.set(gx, rectH / 2, 0.08);
+    const groove = new THREE.Mesh(new THREE.BoxGeometry(0.03, dh - 0.4, 0.03), woodMat);
+    groove.position.set(gx, dh / 2, 0.08);
     door.add(groove);
   });
-  [1.0, 2.9, 4.7].forEach((by) => {
+  [1.1, 3.2, 5.3].forEach((by) => {
     const band = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.3, 0.16, 0.06), goldMat);
     band.position.set(0, by, 0.1);
     door.add(band);
   });
   [-0.5, 0.5].forEach((hx) => {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 10, 22), goldMat);
-    ring.position.set(hx, 2.5, 0.14);
+    ring.position.set(hx, 3.0, 0.14);
     door.add(ring);
   });
-  const doorRim = new THREE.Mesh(new THREE.TorusGeometry(dw / 2 - 0.02, 0.09, 8, 32, Math.PI), goldMat);
-  doorRim.position.set(0, rectH, 0.1);
-  door.add(doorRim);
 
   // 장미창
   const rose = new THREE.Mesh(new THREE.CircleGeometry(2.9, 48), new THREE.MeshBasicMaterial({ map: createRoseWindowTexture() }));

@@ -12,6 +12,10 @@ export const resetPose = (ps) => {
   ps.sit = 0; ps.kneel = 0; ps.pray = 0; ps.greet = 0; ps.bow = 0; ps.closed = 0; ps.azl = 0; ps.azr = 0;
 };
 
+// 기도 자세(최종 모습): 두 팔을 앞으로 내밀어 손을 맞잡고, 팔꿈치를 굽혀 손이 턱·얼굴 앞에 오게 한 채 허리를 숙임.
+// (3D 로 손 위치를 직접 계산해 구한 값: 손이 서로 닿고 머리와 겹치지 않음)
+const PRAY = { shoulderX: -1.5, shoulderZ: 0.7, elbowX: -0.8, waist: 0.7, head: 0.35 };
+
 const ease = (cur, target, dt) => cur + (target - cur) * Math.min(1, dt * 10);
 
 // 눈 감기: c = 0(뜸) ~ 1(감음)
@@ -37,13 +41,13 @@ export function updatePose(parts, ps, st, dt) {
   const hands = ps.pray; // 두 손 모으기 (기도)
   const legs = ps.sit * -1.4 + ps.kneel * 1.2;
   // 감사(BOW)는 팔을 상체에 붙인 채(팔 회전 없음) 허리만 숙임 → 손이 몸통 옆에 붙어 있음
-  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * -0.6;
-  const waist = ps.bow * 0.95 + ps.pray * 0.1; // 허리 숙임
-  const head = ps.pray * 0.4 + ps.bow * 0.12 + ps.kneel * 0.15; // 고개 숙임
+  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * PRAY.shoulderX;
+  const waist = ps.bow * 0.95 + ps.pray * PRAY.waist; // 허리 숙임
+  const head = ps.pray * PRAY.head + ps.bow * 0.12 + ps.kneel * 0.15; // 고개 숙임
   // 안녕(GREET): 아바타 기준 오른손(x<0 쪽 팔)을 들어 흔들고, 몸통은 반대쪽(왼쪽)으로 살짝 기울임
   const sideIn = ps.bow * 0.14; // 팔을 몸통 쪽으로 살짝 모음
-  ps.azl = ease(ps.azl, hands * 0.3 + sideIn - ps.greet * 2.3, dt);
-  ps.azr = ease(ps.azr, -(hands * 0.3 + sideIn), dt);
+  ps.azl = ease(ps.azl, hands * PRAY.shoulderZ + sideIn - ps.greet * 2.3, dt);
+  ps.azr = ease(ps.azr, -(hands * PRAY.shoulderZ + sideIn), dt);
   const wave = Math.sin(ps.t * 11) * 0.35 * ps.greet;
 
   parts.leftLegPivot.rotation.x = ease(parts.leftLegPivot.rotation.x, legs, dt);
@@ -52,14 +56,14 @@ export function updatePose(parts, ps, st, dt) {
   parts.rightArmPivot.rotation.x = ease(parts.rightArmPivot.rotation.x, armsX, dt);
   parts.leftArmPivot.rotation.z = ps.azl + wave;
   parts.rightArmPivot.rotation.z = ps.azr;
-  // 기도: 위팔은 몸 옆에 붙이고(팔꿈치가 들리지 않음) 팔꿈치를 구부려 손이 가슴 앞에서 만남
-  parts.leftArmPivot.position.z = ease(parts.leftArmPivot.position.z, hands * 0.075, dt);
-  parts.rightArmPivot.position.z = ease(parts.rightArmPivot.position.z, hands * 0.075, dt);
+  // 기도: 팔꿈치를 굽혀 손을 위로 (손이 얼굴 앞에서 맞닿음)
+  parts.leftArmPivot.position.z = ease(parts.leftArmPivot.position.z, 0, dt);
+  parts.rightArmPivot.position.z = ease(parts.rightArmPivot.position.z, 0, dt);
   if (parts.leftElbow) {
-    parts.leftElbow.rotation.x = ease(parts.leftElbow.rotation.x, hands * -0.8, dt);
-    parts.rightElbow.rotation.x = ease(parts.rightElbow.rotation.x, hands * -0.8, dt);
-    parts.leftElbow.rotation.z = ease(parts.leftElbow.rotation.z, hands * 0.9, dt);
-    parts.rightElbow.rotation.z = ease(parts.rightElbow.rotation.z, -hands * 0.9, dt);
+    parts.leftElbow.rotation.x = ease(parts.leftElbow.rotation.x, hands * PRAY.elbowX, dt);
+    parts.rightElbow.rotation.x = ease(parts.rightElbow.rotation.x, hands * PRAY.elbowX, dt);
+    parts.leftElbow.rotation.z = ease(parts.leftElbow.rotation.z, 0, dt);
+    parts.rightElbow.rotation.z = ease(parts.rightElbow.rotation.z, 0, dt);
   }
   parts.headGroup.rotation.x = ease(parts.headGroup.rotation.x, head, dt);
   parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);

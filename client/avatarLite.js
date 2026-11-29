@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fabricMat, scaleUV } from './fabric.js';
+import { taperedTube, spikyHairSet, brimGeometry, bowGeometries } from './hairParts.js';
 import { SCARF_COLORS, HAIR_COLORS, TOP_COLORS, normalizeLook } from './looks.js';
 
 // 전체 아바타(avatar.js)는 메시가 48개·삼각형 2만 6천 개라 여러 명이면 모바일이 버티기 어렵습니다.
@@ -12,6 +15,20 @@ const mat = (c) => {
   if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.65 }); matCache.set(c, m); }
   return m;
 };
+// 옷감 질감이 입혀진 재질 (색×종류별로 하나씩 공유)
+const fabCache = new Map();
+const fab = (c, kind, ds = false) => {
+  const key = `${kind}:${c}:${ds ? 1 : 0}`;
+  let m = fabCache.get(key);
+  if (!m) { m = fabricMat(c, kind, ds ? { side: THREE.DoubleSide } : {}); fabCache.set(key, m); }
+  return m;
+};
+const dsCache = new Map();
+const dsMat = (c) => { // 리본·머리끈: 매끈한 새틴(양면)
+  let m = dsCache.get(c);
+  if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.38, side: THREE.DoubleSide }); dsCache.set(c, m); }
+  return m;
+};
 const skinMat = () => mat(0xffd9be);
 const shoeMat = () => mat(0x3b281c);
 // avatar.js(avatar 3)의 비율에 맞춘 값
@@ -20,29 +37,45 @@ const LEG_Y = 0.396; // 다리 피벗 높이
 let eyeMatSingleton = null;
 const eyeMat = () => (eyeMatSingleton ||= new THREE.MeshBasicMaterial({ color: 0x3a2318 }));
 
+// 머리(타원체, 반지름 .33/.39/.35) 표면의 점. 머리 모양 지오메트리를 머리 좌표계에 구워 넣을 때 씀
+const HA = 0.33; const HB = 0.39; const HC = 0.35;
+function headPt(th, ph, off = 0) {
+  const x = HA * Math.sin(ph) * Math.sin(th); const y = HB * Math.cos(ph); const z = HC * Math.sin(ph) * Math.cos(th);
+  const p = new THREE.Vector3(x, y, z);
+  if (off) p.add(new THREE.Vector3(x / (HA * HA), y / (HB * HB), z / (HC * HC)).normalize().multiplyScalar(off));
+  return p;
+}
+
 function geos() {
   if (G) return G;
   G = {
-    torso: new THREE.CylinderGeometry(0.19, 0.205, 0.34, 12),
+    torso: scaleUV(new THREE.CylinderGeometry(0.19, 0.205, 0.34, 12), 3.9, 1.1),
     scarf: new THREE.TorusGeometry(0.15, 0.04, 8, 16),
     head: new THREE.SphereGeometry(1, 16, 12),
     hair: new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
     eye: new THREE.SphereGeometry(0.045, 8, 8),
-    leg: new THREE.CylinderGeometry(0.063, 0.058, 0.32, 8),
+    leg: scaleUV(new THREE.CylinderGeometry(0.063, 0.058, 0.32, 8), 1.2, 1),
     shoe: new THREE.SphereGeometry(0.075, 8, 8),
     ear: new THREE.SphereGeometry(0.05, 8, 8),
-    sleeve: new THREE.CylinderGeometry(0.06, 0.061, 0.14, 8),
+    sleeve: scaleUV(new THREE.CylinderGeometry(0.06, 0.061, 0.14, 8), 1.2, 0.45),
     hand: new THREE.SphereGeometry(0.068, 8, 8),
     // 액세서리·머리 모양 (모두 공유)
-    tail: new THREE.ConeGeometry(0.075, 0.3, 8),
-    spike: new THREE.ConeGeometry(0.06, 0.15, 6),
-    hatCap: new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.46),
-    visor: new THREE.BoxGeometry(0.22, 0.02, 0.16),
+    hatCap: scaleUV(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.46), 2.5, 1.2),
+    brim: brimGeometry(headPt),
+    cuff: (() => { const t = new THREE.TorusGeometry(0.335, 0.038, 8, 22); t.rotateX(Math.PI / 2); t.scale(1, 1, 1.05); return t; })(),
+    pony: (() => {
+      const P0 = headPt(Math.PI, Math.PI * 0.30, 0.03);
+      const pts = [[0, 0, 0], [0, 0.035, -0.075], [0, -0.03, -0.15], [0, -0.15, -0.185], [0.01, -0.27, -0.15], [0.02, -0.33, -0.12]].map(([x, y, z]) => new THREE.Vector3(P0.x + x, P0.y + y, P0.z + z));
+      return taperedTube(pts, (t) => 0.04 + 0.058 * Math.sin(Math.PI * Math.min(1, t * 1.12)), 10, 20);
+    })(),
+    tie: (() => { const P0 = headPt(Math.PI, Math.PI * 0.30, 0.03); const t = new THREE.TorusGeometry(0.052, 0.017, 6, 14); t.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.35, -0.75).normalize())); t.translate(P0.x, P0.y + 0.012, P0.z - 0.055); return t; })(),
+    spikes: spikyHairSet(headPt, mergeGeometries),
+    bow: (() => { const b = bowGeometries(mergeGeometries); const P = headPt(0.85, Math.PI * 0.27, 0.034); const o = new THREE.Object3D(); o.position.copy(P); o.lookAt(P.clone().multiplyScalar(2)); o.scale.setScalar(1.15); o.updateMatrix(); b.applyMatrix4(o.matrix); return b; })(),
     ball: new THREE.SphereGeometry(1, 8, 8),
     glassRing: new THREE.TorusGeometry(0.062, 0.009, 6, 14),
     glassBridge: new THREE.BoxGeometry(0.07, 0.01, 0.01),
     pack: new THREE.BoxGeometry(0.27, 0.27, 0.1),
-    skirt: new THREE.CylinderGeometry(0.2, 0.3, 0.27, 14, 1, true),
+    skirt: scaleUV(new THREE.CylinderGeometry(0.2, 0.3, 0.27, 14, 1, true), 5, 0.85),
   };
   return G;
 }
@@ -120,7 +153,9 @@ export function createLiteAvatar(lookRaw = [], name = '') {
     parent.add(mesh);
     return mesh;
   };
-  const cloth = mat(TOP_COLORS[look[5]]);
+  const topCol = TOP_COLORS[look[5]];
+  const cloth = fab(topCol, 'knit'); // 상의·소매: 니트 질감
+  const bottomCloth = look[6] === 0 ? fab(topCol, 'denim') : fab(topCol, 'wool', true); // 바지: 데님 / 치마: 울
   const scarfCol = SCARF_COLORS[look[0]];
   const hairMat = mat(HAIR_COLORS[look[1]]);
   const skirt = look[6] >= 1;
@@ -147,8 +182,8 @@ export function createLiteAvatar(lookRaw = [], name = '') {
     const hair = add(g.hair, hairMat, 0, 0.005, -0.01, headGroup);
     hair.scale.set(HAIR[0], HAIR[1], HAIR[2]);
     hair.rotation.x = HAIR[3];
-    if (style === 3) { const tail = add(g.tail, hairMat, 0, -0.04, -0.36, headGroup); tail.rotation.x = -2.7; }
-    if (style === 4) [[-0.14, 0.36, 0.02, 0.35], [0.14, 0.36, 0.02, -0.35], [0, 0.4, 0.06, 0]].forEach(([sx, sy, sz, rz]) => { add(g.spike, hairMat, sx, sy, sz, headGroup).rotation.z = rz; });
+    if (style === 3) { add(g.pony, hairMat, 0, 0, 0, headGroup); add(g.tie, dsMat(scarfCol), 0, 0, 0, headGroup); }
+    if (style === 4 && look[3] !== 1 && look[3] !== 2) add(g.spikes, hairMat, 0, 0, 0, headGroup); // 모자를 쓰면 생략
   }
   const eyeL = add(g.eye, eyeMat(), -0.116, -0.042, 0.327, headGroup);
   const eyeR = add(g.eye, eyeMat(), 0.116, -0.042, 0.327, headGroup);
@@ -164,19 +199,21 @@ export function createLiteAvatar(lookRaw = [], name = '') {
     [-0.116, 0.116].forEach((gx) => add(g.glassRing, gm, gx, -0.042, 0.35, headGroup));
     add(g.glassBridge, gm, 0, -0.03, 0.352, headGroup);
   }
-  const hatMat = mat(scarfCol);
-  if (look[3] === 1) { // 야구모자
-    add(g.hatCap, hatMat, 0, 0.02, 0, headGroup).scale.set(0.36, 0.42, 0.38);
-    add(g.visor, hatMat, 0, 0.11, 0.37, headGroup);
-  } else if (look[3] === 2) { // 비니
-    add(g.hatCap, hatMat, 0, 0.0, 0, headGroup).scale.set(0.37, 0.44, 0.39);
-    add(g.ball, hatMat, 0, 0.44, 0, headGroup).scale.setScalar(0.06);
+  if (look[3] === 1) { // 야구모자: 크라운 + 휘어진 챙 + 꼭지 단추
+    const capMat = fab(scarfCol, 'denim', true);
+    add(g.hatCap, capMat, 0, 0.02, 0, headGroup).scale.set(0.36, 0.42, 0.38);
+    add(g.brim, capMat, 0, 0, 0, headGroup);
+    add(g.ball, capMat, 0, 0.44, 0, headGroup).scale.setScalar(0.02);
+  } else if (look[3] === 2) { // 비니: 골지 돔 + 접어 올린 단 + 방울
+    const beanieMat = fab(scarfCol, 'rib', true);
+    add(g.hatCap, beanieMat, 0, 0.0, 0, headGroup).scale.set(0.37, 0.44, 0.39);
+    add(g.cuff, beanieMat, 0, 0.055, 0, headGroup);
+    add(g.ball, beanieMat, 0, 0.47, 0, headGroup).scale.setScalar(0.068);
   } else if (look[3] === 3) { // 리본
-    [-0.07, 0.07].forEach((bx) => add(g.ball, hatMat, bx, 0.4, 0.05, headGroup).scale.set(0.06, 0.04, 0.03));
-    add(g.ball, hatMat, 0, 0.4, 0.05, headGroup).scale.setScalar(0.03);
+    add(g.bow, dsMat(scarfCol), 0, 0, 0, headGroup);
   }
 
-  const legMat = look[6] === 1 ? skinMat() : look[6] === 2 ? mat(0x1e293b) : cloth;
+  const legMat = look[6] === 1 ? skinMat() : look[6] === 2 ? fab(0x1e293b, 'jersey') : bottomCloth;
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, LEG_Y, 0);
@@ -185,7 +222,7 @@ export function createLiteAvatar(lookRaw = [], name = '') {
     group.add(pivot);
     return pivot;
   };
-  if (skirt) add(g.skirt, cloth, 0, HIP - 0.1, 0, group).scale.set(1, 1, 0.88);
+  if (skirt) add(g.skirt, bottomCloth, 0, HIP - 0.1, 0, group).scale.set(1, 1, 0.88);
   const makeArm = (x) => { // 어깨 → 위팔 → 팔꿈치 → 아래팔 + 손
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.28, 0);

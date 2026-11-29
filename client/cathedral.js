@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createCathedralMaterials, createOrnamentTexture } from './textures.js';
 import { createRoseWindowTexture } from './glass.js'; // 성경 장면 스테인드글라스 15점 + 장미창
 import { SEATS } from './world.js';
-import { createFlameGeometry } from './candles.js';
+import { createCandleOnStick } from './candleParts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const CATHEDRAL_BOUNDS = {
@@ -354,28 +354,12 @@ export function createCathedral() {
   crossHalo.position.set(0, 13.0, altarZ - 1.35);
   group.add(crossHalo);
 
+  // 제단 촛대: 황동 촛대 + 녹은 밀랍 초 + 일렁이는 실제 불꽃 (candleParts.js)
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc79a3a, metalness: 0.55, roughness: 0.3 });
   function addDetailCandle(x, z, scale = 1) {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.32 * scale, 0.18 * scale, 14), goldMat);
-    base.position.set(x, altarBaseY + 0.09 * scale, z);
-    group.add(base);
-
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * scale, 0.14 * scale, 1.35 * scale, 14), goldMat);
-    shaft.position.set(x, altarBaseY + 0.82 * scale, z);
-    group.add(shaft);
-
-    const wax = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.1 * scale, 0.1 * scale, 0.85 * scale, 14),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 })
-    );
-    wax.position.set(x, altarBaseY + 1.9 * scale, z);
-    group.add(wax);
-
-    const flame = new THREE.Mesh(
-      createFlameGeometry(0.075 * scale, 0.34 * scale), // 아래 둥근 물방울 모양
-      new THREE.MeshBasicMaterial({ color: 0xffb703 })
-    );
-    flame.position.set(x, altarBaseY + 2.33 * scale, z);
-    group.add(flame);
+    const { group: set, flame } = createCandleOnStick({ scale, lit: true, waxHeight: 0.8, waxR: 0.1, stickMat: brassMat });
+    set.position.set(x, altarBaseY, z);
+    group.add(set);
     flames.push(flame);
   }
 
@@ -463,8 +447,9 @@ export function createCathedral() {
   group.add(backRail);
 
   // 큰 문 (안쪽에서 보면 -z 방향을 향하도록 π 회전)
-  const dw = 6.4;
-  const dh = 10.5;
+  // 성가대석 보(바닥에서 7.4m)와 바닥판 아래에 문 전체가 들어오도록 크기를 줄임 (예전엔 위쪽이 성가대석에 잘렸음)
+  const dw = 4.4;
+  const dh = 6.0;
   const door = new THREE.Group();
   door.position.set(0, 0, innerZ - 0.04);
   door.rotation.y = Math.PI;
@@ -479,19 +464,19 @@ export function createCathedral() {
   const seam = new THREE.Mesh(new THREE.BoxGeometry(0.08, rectH, 0.06), woodMat);
   seam.position.set(0, rectH / 2, 0.09);
   door.add(seam);
-  [-2.4, -1.6, -0.8, 0.8, 1.6, 2.4].forEach((gx) => {
+  [-1.7, -1.1, -0.55, 0.55, 1.1, 1.7].forEach((gx) => {
     const groove = new THREE.Mesh(new THREE.BoxGeometry(0.03, rectH - 0.4, 0.03), woodMat);
     groove.position.set(gx, rectH / 2, 0.08);
     door.add(groove);
   });
-  [1.3, 3.8, 6.3].forEach((by) => {
+  [1.0, 2.9, 4.7].forEach((by) => {
     const band = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.3, 0.16, 0.06), goldMat);
     band.position.set(0, by, 0.1);
     door.add(band);
   });
-  [-0.6, 0.6].forEach((hx) => {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 10, 22), goldMat);
-    ring.position.set(hx, 3.6, 0.14);
+  [-0.5, 0.5].forEach((hx) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 10, 22), goldMat);
+    ring.position.set(hx, 2.5, 0.14);
     door.add(ring);
   });
   const doorRim = new THREE.Mesh(new THREE.TorusGeometry(dw / 2 - 0.02, 0.09, 8, 32, Math.PI), goldMat);
@@ -568,7 +553,9 @@ export function createCathedral() {
     });
   });
 
-  mergeStatic(group, new Set(flames));
+  const keepAnim = new Set();
+  flames.forEach((f) => f.traverse((o) => keepAnim.add(o))); // 불꽃(속 불꽃·번짐 포함)은 합치지 않고 그대로 둠
+  mergeStatic(group, keepAnim);
 
   return { group, flames, cushions: { mesh: cushionMesh, seats: SEATS } };
 }

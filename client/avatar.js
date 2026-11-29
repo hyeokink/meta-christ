@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fabricMat, scaleUV } from './fabric.js';
+import { taperedTube, spikyHairSet, brimGeometry, bowGeometries } from './hairParts.js';
 
 const DEFAULT_CONFIG = {
   "headScale": 1,
@@ -435,10 +438,10 @@ export function createAvatar(overrides = {}) {
   const hairTex = createHairStripeTexture(cfg.hairColor, cfg.hairStripeColor, cfg.hairStripeCount);
   const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skinColor, roughness: 0.62 });
   const hairMat = new THREE.MeshStandardMaterial({ color: hairTex ? '#ffffff' : cfg.hairColor, map: hairTex, roughness: 0.68, side: THREE.DoubleSide });
-  const topMat = new THREE.MeshStandardMaterial({ color: cfg.topColor, roughness: 0.65, side: THREE.DoubleSide });
+  const topMat = fabricMat(cfg.topColor, 'knit', { side: THREE.DoubleSide }); // 상의: 니트 질감
   const collarMat = new THREE.MeshStandardMaterial({ color: cfg.collarColor, roughness: 0.62 });
-  const pelvisMat = new THREE.MeshStandardMaterial({ color: cfg.pelvisColor, roughness: 0.68 });
-  const bottomMat = new THREE.MeshStandardMaterial({ color: cfg.bottomColor, roughness: 0.68, side: THREE.DoubleSide });
+  const pelvisMat = fabricMat(cfg.pelvisColor, 'denim');
+  const bottomMat = fabricMat(cfg.bottomColor, cfg.bottomType === 'pants' ? 'denim' : 'wool', { side: THREE.DoubleSide }); // 바지: 데님 / 치마: 울
   const shoeMat = new THREE.MeshStandardMaterial({ color: cfg.shoeColor, roughness: 0.58 });
   const shoeSoleMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 });
   const cheekMat = new THREE.MeshBasicMaterial({ color: cfg.cheekColor });
@@ -453,14 +456,16 @@ export function createAvatar(overrides = {}) {
   const waistTieMat = new THREE.MeshStandardMaterial({ color: cfg.waistTieColor, roughness: 0.72, side: THREE.DoubleSide });
   const backpackMat = new THREE.MeshStandardMaterial({ color: cfg.backpackColor, roughness: 0.6 });
   const strapMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.65 });
-  const hatMat = new THREE.MeshStandardMaterial({ color: cfg.hatColor, roughness: 0.62 });
+  const hatMat = cfg.hat === 'beanie' ? fabricMat(cfg.hatColor, 'rib', { side: THREE.DoubleSide })
+    : cfg.hat === 'cap' ? fabricMat(cfg.hatColor, 'denim', { side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: cfg.hatColor, roughness: 0.38, side: THREE.DoubleSide }); // 리본·머리끈은 매끈한 새틴
 
   const pelvisParams = {
     w: cfg.pelvisWidth, h: cfg.pelvisHeight, d: cfg.pelvisDepth, roundness: cfg.pelvisRoundness,
     topS: cfg.pelvisTopWidth, upMidS: (cfg.pelvisTopWidth + cfg.pelvisMidWidth) * 0.5, midS: cfg.pelvisMidWidth,
     lowMidS: (cfg.pelvisMidWidth + cfg.pelvisBotWidth) * 0.5, botS: cfg.pelvisBotWidth
   };
-  const pelvisMesh = new THREE.Mesh(createLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI, pelvisParams, 0, 26, 14), pelvisMat);
+  const pelvisMesh = new THREE.Mesh(scaleUV(createLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI, pelvisParams, 0, 26, 14), 3.5, 0.6), pelvisMat);
   pelvisMesh.position.set(0, pelvisCenterY, 0);
   avatar.add(pelvisMesh);
 
@@ -475,7 +480,7 @@ export function createAvatar(overrides = {}) {
   torsoMesh.position.set(0, torsoCenterY, 0);
   bodyGroup.add(torsoMesh);
   if (cfg.topLength > 0.05) {
-    const shirtMesh = new THREE.Mesh(createShirtGeometry(torsoParams, cfg.topWidth, cfg.topLength, 28, 18), topMat);
+    const shirtMesh = new THREE.Mesh(scaleUV(createShirtGeometry(torsoParams, cfg.topWidth, cfg.topLength, 28, 18), 3.7, 1.1), topMat);
     shirtMesh.position.set(0, torsoCenterY, 0);
     bodyGroup.add(shirtMesh);
   }
@@ -557,23 +562,26 @@ export function createAvatar(overrides = {}) {
       const sidePhiLen = cfg.hairStyle === 'long' ? 0.55 : cfg.hairStyle === 'bob' ? 0.45 : 0.30;
       headGroup.add(new THREE.Mesh(createThickLoftedPatchGeometry(side * Math.PI * 0.52, Math.PI * 0.40, Math.PI * 0.26, Math.PI * sidePhiLen, headParams, baseOff + 0.002, hThick, 18, 10), hairMat));
     });
+    const headPt = (th, ph, off) => evalLoftedPoint(th, ph, headParams, off);
     if (cfg.hairStyle === 'ponytail') {
-      const pPt = evalLoftedPoint(Math.PI, Math.PI * 0.38, headParams, 0.04);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28 + cfg.hairLength * 0.2, 14), hairMat);
-      tail.position.copy(pPt).add(new THREE.Vector3(0, -0.08, -0.06));
-      tail.rotation.x = -0.35;
-      headGroup.add(tail);
-    } else if (cfg.hairStyle === 'spiky') {
-      [-0.5, -0.2, 0.15, 0.45].forEach((th) => {
-        const spPt = evalLoftedPoint(th, Math.PI * 0.14, headParams, 0.02);
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.16, 10), hairMat);
-        spike.position.copy(spPt).add(new THREE.Vector3(0, 0.04, 0));
-        spike.rotation.z = -th * 0.6;
-        spike.rotation.x = 0.25;
-        headGroup.add(spike);
-      });
+      // 머리를 정수리 뒤쪽에서 묶어 올려 뒤로 흘러내리는 말총머리: 머리끈 + 아래로 갈수록 가늘어지는 꼬리
+      const P0 = headPt(Math.PI, Math.PI * 0.30, 0.03);
+      const k = 0.85 + cfg.hairLength * 0.5;
+      const pts = [[0, 0, 0], [0, 0.035, -0.075], [0, -0.03, -0.15], [0, -0.15 * k, -0.185], [0.01, -0.27 * k, -0.15], [0.02, -0.33 * k, -0.12]]
+        .map(([x, y, z]) => new THREE.Vector3(P0.x + x, P0.y + y, P0.z + z));
+      headGroup.add(new THREE.Mesh(taperedTube(pts, (t) => 0.04 + 0.058 * Math.sin(Math.PI * Math.min(1, t * 1.12)), 12, 28), hairMat));
+      const gather = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), hairMat);
+      gather.position.set(P0.x, P0.y + 0.012, P0.z - 0.018); gather.scale.set(1, 1, 0.9);
+      headGroup.add(gather);
+      const tie = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.017, 8, 18), hatMat);
+      tie.position.set(P0.x, P0.y + 0.012, P0.z - 0.055);
+      tie.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.35, -0.75).normalize());
+      headGroup.add(tie);
+    } else if (cfg.hairStyle === 'spiky' && cfg.hat !== 'cap' && cfg.hat !== 'beanie') { // 모자를 쓰면 가닥이 모자를 뚫지 않게 생략
+      // 뾰족 머리: 정수리·옆·뒤에 끝이 살짝 휜 가닥을 겹겹이, 앞머리는 앞으로 쓸어 올림
+      headGroup.add(new THREE.Mesh(spikyHairSet(headPt, mergeGeometries), hairMat));
     }
-    if (cfg.bangStyle !== 'none') {
+    if (cfg.bangStyle !== 'none' && cfg.hairStyle !== 'spiky') {
       headGroup.add(new THREE.Mesh(createThickFrontBangGeometry(headParams, baseOff + 0.003, hThick, cfg.bangStyle, cfg.bangLength, cfg.bangSlits, cfg.bangGap, cfg.bangAsym), hairMat));
     }
   }
@@ -722,20 +730,46 @@ export function createAvatar(overrides = {}) {
     const bridgePt = evalLoftedPoint(0, Math.PI * cfg.eyeY, headParams, 0.032);
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.01, 0.01), glassMat); bridge.position.copy(bridgePt); headGroup.add(bridge);
   }
+  const hPt = (th, ph, off) => evalLoftedPoint(th, ph, headParams, off);
   if (cfg.hat === 'cap') {
-    headGroup.add(new THREE.Mesh(createLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI * 0.28, headParams, 0.035, 28, 12), hatMat));
-    const visorPt = evalLoftedPoint(0, Math.PI * 0.27, headParams, 0.04);
-    const visor = new THREE.Mesh(new THREE.CylinderGeometry(headParams.w * 0.38, headParams.w * 0.42, 0.025, 18, 1, false, -Math.PI * 0.4, Math.PI * 0.8), hatMat);
-    visor.position.copy(visorPt).add(new THREE.Vector3(0, 0, 0.08)); visor.rotation.x = 0.12; headGroup.add(visor);
+    // 야구모자: 둥근 크라운 + 6조각 봉제선 + 꼭지 단추 + 휘어진 챙 + 안쪽 땀받이 띠
+    headGroup.add(new THREE.Mesh(scaleUV(createLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI * 0.405, headParams, 0.032, 40, 16), 3, 2), hatMat));
+    headGroup.add(new THREE.Mesh(brimGeometry(hPt), hatMat));
+    const button = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), hatMat);
+    button.position.copy(hPt(0, 0, 0.034)); button.scale.y = 0.8;
+    headGroup.add(button);
+    const seamMat = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.9, transparent: true, opacity: 0.32 });
+    for (let k = 0; k < 6; k++) {
+      const th = (k / 6) * Math.PI * 2;
+      const pts = [];
+      for (let q = 0; q <= 8; q++) pts.push(hPt(th, Math.PI * (0.015 + (0.39 * q) / 8), 0.0345));
+      headGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.0042, 5), seamMat));
+    }
+    const rimPts = [];
+    for (let q = 0; q < 40; q++) rimPts.push(hPt((q / 40) * Math.PI * 2, Math.PI * 0.402, 0.035));
+    headGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts, true), 60, 0.0095, 6, true), hatMat));
   } else if (cfg.hat === 'beanie') {
-    headGroup.add(new THREE.Mesh(createLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI * 0.32, headParams, 0.038, 28, 12), hatMat));
-    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), hatMat); pom.position.set(0, headParams.h * 0.56, 0); headGroup.add(pom);
+    // 비니: 골지 니트 돔 + 접어 올린 단(커프) + 복슬복슬한 방울
+    headGroup.add(new THREE.Mesh(scaleUV(createLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI * 0.47, headParams, 0.04, 40, 16), 2.5, 1), hatMat));
+    headGroup.add(new THREE.Mesh(scaleUV(createThickLoftedPatchGeometry(0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.15, headParams, 0.036, 0.034, 44, 8), 2.5, 0.3), hatMat));
+    const pg = new THREE.IcosahedronGeometry(0.072, 2);
+    const pp = pg.attributes.position;
+    for (let q = 0; q < pp.count; q++) { const f = 1 + (Math.sin(q * 12.9898) * 43758.5453 % 1) * 0.12; pp.setXYZ(q, pp.getX(q) * f, pp.getY(q) * f, pp.getZ(q) * f); }
+    pg.computeVertexNormals();
+    const pom = new THREE.Mesh(pg, hatMat);
+    pom.position.set(0, headParams.h * 0.5 + 0.1, 0);
+    headGroup.add(pom);
   } else if (cfg.hat === 'ribbon') {
-    [-1, 1].forEach((side) => {
-      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.11, 10), hatMat);
-      wing.position.set(side * 0.06, headParams.h * 0.52, 0.04); wing.rotation.z = side * Math.PI * 0.5; headGroup.add(wing);
-    });
-    const centerKnot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), hatMat); centerKnot.position.set(0, headParams.h * 0.52, 0.04); headGroup.add(centerKnot);
+    // 리본: 두 고리 + 매듭 + 두 갈래 끝을 머리 옆 윗쪽에 달고, 머리 끈처럼 가는 띠로 고정
+    const bow = new THREE.Mesh(bowGeometries(mergeGeometries), hatMat);
+    const P = hPt(0.85, Math.PI * 0.27, 0.034);
+    bow.position.copy(P);
+    bow.lookAt(P.clone().multiplyScalar(2));
+    bow.scale.setScalar(1.15);
+    headGroup.add(bow);
+    const bandPts = [];
+    for (let q = 0; q <= 12; q++) bandPts.push(hPt(0.85 - (q / 12) * 1.7, Math.PI * (0.27 + Math.sin((q / 12) * Math.PI) * -0.17), 0.03));
+    headGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bandPts), 24, 0.01, 6), hatMat));
   }
 
   headGroup.position.set(0, headY - HIP, 0.01);
@@ -757,7 +791,7 @@ export function createAvatar(overrides = {}) {
     const sleeveLen = cfg.armLength * cfg.sleeveLength;
     const sleeveR = cfg.armThickness * cfg.sleeveWidth;
     const upperSleeve = Math.min(sleeveLen, half);
-    if (upperSleeve > 0.02) pivot.add(new THREE.Mesh(createRoundedSleeveGeometry(sleeveR * 0.94, sleeveR, upperSleeve, 16), topMat));
+    if (upperSleeve > 0.02) pivot.add(new THREE.Mesh(scaleUV(createRoundedSleeveGeometry(sleeveR * 0.94, sleeveR, upperSleeve, 16), 1.2, 0.8), topMat));
     if (sleeveLen < half - 0.01) {
       const bare = new THREE.Mesh(new THREE.CylinderGeometry(cfg.armThickness * 0.9, cfg.armThickness * 0.88, half - sleeveLen + 0.02, 12), skinMat);
       bare.position.set(0, -sleeveLen - (half - sleeveLen) * 0.5, 0); pivot.add(bare);
@@ -768,7 +802,7 @@ export function createAvatar(overrides = {}) {
     const joint = new THREE.Mesh(new THREE.SphereGeometry(cfg.armThickness * (foreSleeve > 0 || sleeveLen >= half ? cfg.sleeveWidth : 0.9), 12, 12), sleeveLen >= half ? topMat : skinMat);
     elbow.add(joint);
     if (foreSleeve > 0.01) {
-      const fs = new THREE.Mesh(new THREE.CylinderGeometry(sleeveR, sleeveR, foreSleeve, 14), topMat);
+      const fs = new THREE.Mesh(scaleUV(new THREE.CylinderGeometry(sleeveR, sleeveR, foreSleeve, 14), 1.2, 0.5), topMat);
       fs.position.set(0, -foreSleeve * 0.5, 0); elbow.add(fs);
     }
     const foreBare = (cfg.armLength - half) - foreSleeve;
@@ -785,7 +819,7 @@ export function createAvatar(overrides = {}) {
   const { pivot: rightArmPivot, elbow: rightElbow } = createArm(1);
 
   if (cfg.bottomType === 'skirt' || cfg.bottomType === 'skirt_leggings') {
-    const skirt = new THREE.Mesh(createSkirtGeometry(cfg.skirtLength, cfg.skirtTopWidth, cfg.skirtMidWidth, cfg.skirtBotWidth, cfg.skirtPleats, cfg.torsoRoundness, 0.86, 36, 14), bottomMat);
+    const skirt = new THREE.Mesh(scaleUV(createSkirtGeometry(cfg.skirtLength, cfg.skirtTopWidth, cfg.skirtMidWidth, cfg.skirtBotWidth, cfg.skirtPleats, cfg.torsoRoundness, 0.86, 36, 14), 5, 0.9), bottomMat);
     skirt.position.set(0, 0.04, 0); upper.add(skirt);
   }
   const makeFoot = () => {
@@ -810,9 +844,9 @@ export function createAvatar(overrides = {}) {
     const isPants = cfg.bottomType === 'pants', isLeggings = cfg.bottomType === 'skirt_leggings';
     const legCoverRatio = isPants ? cfg.pantLength : (isLeggings ? 0.92 : 0.0);
     if (legCoverRatio > 0.02) {
-      const pLen = cfg.legLength * legCoverRatio, pMat = isPants ? bottomMat : new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.75 });
+      const pLen = cfg.legLength * legCoverRatio, pMat = isPants ? bottomMat : fabricMat('#1e293b', 'jersey');
       const topR = cfg.legThickness * (isPants ? cfg.pantTopWidth : 1.02), botR = cfg.legThickness * (isPants ? cfg.pantBotWidth : 0.95);
-      const pantLeg = new THREE.Mesh(new THREE.CylinderGeometry(topR, botR, pLen, 16), pMat); pantLeg.position.set(0, -pLen * 0.5, 0); pivot.add(pantLeg);
+      const pantLeg = new THREE.Mesh(scaleUV(new THREE.CylinderGeometry(topR, botR, pLen, 16), 1.25, 1), pMat); pantLeg.position.set(0, -pLen * 0.5, 0); pivot.add(pantLeg);
       if (isPants && cfg.pantCuff) {
         const cuff = new THREE.Mesh(new THREE.TorusGeometry(botR * 0.96, 0.012, 8, 18), pMat); cuff.rotation.x = Math.PI / 2; cuff.position.set(0, -pLen + 0.01, 0); pivot.add(cuff);
       }
@@ -843,5 +877,5 @@ export function disposeAvatar(av) {
     if (o.geometry) o.geometry.dispose();
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.add(m));
   });
-  mats.forEach((m) => { m.map?.dispose(); m.dispose(); });
+  mats.forEach((m) => { if (m.map && !m.map.userData.shared) m.map.dispose(); if (m.bumpMap && !m.bumpMap.userData.shared) m.bumpMap.dispose(); m.dispose(); });
 }

@@ -78,7 +78,7 @@ export function createUI(cb) {
   const saveLookBtn = h('button', { type: 'button', class: 'primary' }, '저장');
   const cancelLookBtn = h('button', { type: 'button' }, '닫기');
   const lookDlg = h('div', { id: 'look-dlg', hidden: true },
-    h('div', { class: 'look-head' }, h('strong', {}, '내 모습 꾸미기'), h('span', { class: 'hint' }, ' 고르면 바로 보여요. 화면을 돌려 볼 수도 있어요.')),
+    h('div', { class: 'look-head' }, h('strong', {}, '내 모습 꾸미기'), h('span', { class: 'hint' }, '고르면 왼쪽에서 바로 보여요.')),
     group('머리 모양', optionRow(2, HAIR_STYLES, 'chip')),
     group('머리색', optionRow(1, HAIR_COLORS, 'swatch')),
     group('모자', optionRow(3, HATS, 'chip')),
@@ -102,16 +102,17 @@ export function createUI(cb) {
     if (!profileCard.hidden) closeProfile();
     look = [...prefs.look];
     syncOptions();
-    lookDlg.hidden = false;
+    showLook(true);
   }
-  function closeLook() { lookDlg.hidden = true; revertLook(); }
+  const showLook = (on) => { lookDlg.hidden = !on; cb.onLookPanel?.(on); }; // app.js 가 아바타를 왼쪽 영역 가운데로 옮김
+  function closeLook() { showLook(false); revertLook(); }
   const commit = (name) => {
     prefs = { name, look: [...look] };
     store.set('prefs', prefs);
     cb.onProfile?.({ name, look: [...look] });
   };
   saveBtn.addEventListener('click', () => { profileCard.hidden = true; commit(cleanName(nameInput.value) || randomName()); });
-  saveLookBtn.addEventListener('click', () => { lookDlg.hidden = true; commit(prefs.name); });
+  saveLookBtn.addEventListener('click', () => { showLook(false); commit(prefs.name); });
   cancelBtn.addEventListener('click', closeProfile);
   cancelLookBtn.addEventListener('click', closeLook);
   // 창이 아닌 바깥(어두운 배경)을 누르면 저장하지 않고 닫음

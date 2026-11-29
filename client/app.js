@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CATHEDRAL_BOUNDS, createCathedral } from './cathedral.js';
-import { createAvatar, disposeAvatar } from './avatar.js?v=9';
+import { createAvatar, disposeAvatar } from './avatar.js?v=10';
 import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleStands } from './candles.js';
@@ -569,8 +569,16 @@ function onCandleTap(slot) {
   }
 }
 
+// 내 모습 꾸미기 패널이 열리면 오른쪽 패널 폭만큼 화면을 왼쪽으로 밀어서, 아바타가 남은 영역 한가운데에 보이게 함
+let lookPanelW = 0;
+function applyViewOffset() {
+  if (lookPanelW > 0) camera.setViewOffset(window.innerWidth, window.innerHeight, lookPanelW / 2, 0, window.innerWidth, window.innerHeight);
+  else camera.clearViewOffset();
+}
+
 const ui = createUI({
   onLook: applyLook,
+  onLookPanel: (open) => { lookPanelW = open ? Math.min(172, window.innerWidth * 0.44) : 0; applyViewOffset(); },
   onProfile: ({ name, look }) => {
     myName = name;
     myLook = look;
@@ -848,4 +856,5 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (lookPanelW > 0) { lookPanelW = Math.min(172, window.innerWidth * 0.44); applyViewOffset(); }
 });

@@ -10,6 +10,25 @@ import * as THREE from 'three';
 // =============================================================
 
 export const GLASS_SCALE = 0.5;
+
+// ── AI 이미지로 교체 ──
+// client/glass/ 폴더에 w00.webp ~ w14.webp (창) 와 rose.webp (장미창) 를 넣으면 자동으로 그 그림을 씁니다.
+// 파일이 없으면 코드로 그린 그림이 그대로 남습니다. 끄려면 GLASS_IMAGE_DIR 을 '' 로.
+export const GLASS_IMAGE_DIR = './glass/';
+export const GLASS_IMAGE_EXT = 'webp'; // 'png' 도 가능
+function swapInImage(tex, name) {
+  if (!GLASS_IMAGE_DIR || typeof Image === 'undefined') return;
+  const img = new Image();
+  img.onload = () => {
+    const old = tex.image;
+    tex.image = img;
+    tex.dispose(); // 크기가 달라도 다시 올리도록 GPU 텍스처를 새로 만듦
+    tex.needsUpdate = true;
+    if (old && old.getContext) { old.width = old.height = 0; } // 코드로 그린 캔버스 메모리 반환
+  };
+  img.onerror = () => {}; // 파일이 없으면 그냥 유지
+  img.src = `${GLASS_IMAGE_DIR}${name}.${GLASS_IMAGE_EXT}`;
+}
 const W = 1024;
 const H = 2048;
 const LEAD = '#262232';
@@ -1267,6 +1286,7 @@ export function createRoseWindowTexture(size = 1024) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
+  swapInImage(tex, 'rose');
   return tex;
 }
 
@@ -1366,6 +1386,7 @@ export function createWindowTexture(index, scale = GLASS_SCALE) {
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
+  swapInImage(tex, `w${String(index).padStart(2, '0')}`);
   return tex;
 }
 

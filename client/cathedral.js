@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createCathedralMaterials, createOrnamentTexture, createRoseWindowTexture } from './textures.js';
+import { createCathedralMaterials, createOrnamentTexture } from './textures.js';
+import { createWindowTexture, createRoseWindowTexture, WINDOW_COUNT } from './glass.js'; // 성경 장면 스테인드글라스 15점 + 장미창
 import { SEATS } from './world.js';
 import { createFlameGeometry } from './candles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -89,8 +90,10 @@ export function createCathedral() {
   const group = new THREE.Group();
   const flames = [];
 
-  const { darkStoneTex, floorTex, scenicTextures, wallMat, archStoneMat, woodMat, darkWoodMat, goldMat } =
+  const { darkStoneTex, floorTex, wallMat, archStoneMat, woodMat, darkWoodMat, goldMat } =
     createCathedralMaterials();
+  // 창 0~4: 제단 쪽 반원(탄생·최후의 만찬·십자가형·부활·성령 강림), 5~14: 양옆 벽(앞 칸부터 왼쪽/오른쪽)
+  const scenicTextures = Array.from({ length: WINDOW_COUNT }, (_, i) => createWindowTexture(i));
 
   const W = CATHEDRAL_BOUNDS.width;
   const H = CATHEDRAL_BOUNDS.height;
@@ -166,7 +169,7 @@ export function createCathedral() {
     backFrame.position.z = -0.06;
     winGroup.add(backFrame);
 
-    const glassMesh = createArchedStainedGlassMesh(winW, winH, scenicTextures[idx]); // 창 0~4: 베드로·마리아·예수 성심·요셉·바오로
+    const glassMesh = createArchedStainedGlassMesh(winW, winH, scenicTextures[idx]); // 창 0~4: 탄생·최후의 만찬·십자가형·부활·성령 강림
     glassMesh.position.z = 0.04;
     winGroup.add(glassMesh);
 
@@ -248,7 +251,7 @@ export function createCathedral() {
 
       [-W / 2 + 0.06, W / 2 - 0.06].forEach((xWall, sideIdx) => {
         const dir = sideIdx === 0 ? 1 : -1;
-        const texIdx = 5 + b * 2 + sideIdx; // 창 5~14: 벽 창마다 모두 다른 성화
+        const texIdx = 5 + b * 2 + sideIdx; // 창 5~14: 천지창조·수태고지·노아·세례·모세·오병이어·겟세마네·승천·김대건·선한 목자
 
         const bayWinGroup = new THREE.Group();
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SLOTS, candlePos } from './world.js';
+import { createCandlestick, waxCandleGeometry, waxMaterial, waxTopY, createRealisticFlame } from './candleParts.js';
 export { SLOTS };
 
 // 물방울 모양 불꽃: 아래는 둥글고 위는 뾰족. 원점이 밑바닥이라 scale.y 로 일렁여도 초에서 떨어지지 않음
@@ -46,25 +47,25 @@ function roundRect(x, l, t, r, b, rad) {
 
 export function createCandleStands(scene) {
   const group = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ color: 0xdcb13c, metalness: 0.7, roughness: 0.3 });
-  const waxMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb703 });
+  // 황동 촛대 + 녹은 밀랍 초 + 실제 불꽃 (candleParts.js). 지오메트리·재질은 40개가 같이 씀
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc79a3a, metalness: 0.55, roughness: 0.3 });
+  const waxOff = waxMaterial(false);
+  const waxOn = waxMaterial(true);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const SC = 0.62; // 촛대 크기 (제단의 큰 촛대보다 작게)
+  const WAX_H = 1.53; const WAX_R = 0.089; // 초 크기(촛대 좌표). 월드로는 높이 약 0.95, 굵기 0.055
+  const STEM = [0, 1.24]; // 앞줄은 낮게, 뒷줄은 기둥을 길게
+  const stickGeo = STEM.map((e) => createCandlestick(brass, e, 14).children[0].geometry);
+  const waxGeo = waxCandleGeometry(WAX_H, WAX_R, 12); // 40개가 쓰므로 면 수를 줄임
   const geo = {
-    // [앞줄, 뒷줄]: 앞줄은 낮게, 뒷줄은 제단 초(높이 약 2.7)만큼 길게. 굵기는 제단 초(0.115)보다 가늘게
-    base: new THREE.CylinderGeometry(0.17, 0.2, 0.06, 14),
-    shaft: [new THREE.CylinderGeometry(0.035, 0.06, 0.75, 10), new THREE.CylinderGeometry(0.035, 0.06, 1.55, 10)],
-    cup: new THREE.CylinderGeometry(0.1, 0.05, 0.08, 12),
-    wax: new THREE.CylinderGeometry(0.055, 0.055, 0.95, 10),
-    flame: createFlameGeometry(0.05, 0.22),
     hit: [new THREE.CylinderGeometry(0.32, 0.32, 2.1, 8), new THREE.CylinderGeometry(0.32, 0.32, 3.0, 8)],
     riser: new THREE.CylinderGeometry(0.22, 0.27, 0.25, 14),
   };
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b5a4a, roughness: 0.8 });
 
   const DIM = [
-    { shaftY: 0.435, cupY: 0.86, waxY: 1.375, flameY: 1.85, hitY: 1.05, labelY: 2.2 },
-    { shaftY: 0.835, cupY: 1.66, waxY: 2.175, flameY: 2.65, hitY: 1.5, labelY: 3.0 },
+    { hitY: 1.05, labelY: 2.2 },
+    { hitY: 1.5, labelY: 3.0 },
   ];
   const slots = [];
   const hitMeshes = [];
@@ -74,18 +75,17 @@ export function createCandleStands(scene) {
     g.position.set(p.x, p.y, p.z);
     const add = (geometry, mat, y) => { const m = new THREE.Mesh(geometry, mat); m.position.y = y; g.add(m); return m; };
     if (p.row === 1) add(geo.riser, stoneMat, -0.125); // 뒷줄은 받침 위에 올려 조금 높게
-    add(geo.base, gold, 0.03);
+    const stick = add(stickGeo[p.row], brass, 0);
+    stick.scale.setScalar(SC);
+    stick.rotation.y = i * 1.3; // 촛대마다 살짝 다른 방향
+    const wax = add(waxGeo, waxOff, (1.43 + STEM[p.row]) * SC);
+    wax.scale.setScalar(SC);
     const d = DIM[p.row];
-    add(geo.shaft[p.row], gold, d.shaftY);
-    add(geo.cup, gold, d.cupY);
-    add(geo.wax, waxMat, d.waxY);
-    const flame = add(geo.flame, flameMat, d.flameY);
-    flame.visible = false;
     const hit = add(geo.hit[p.row], hitMat, d.hitY);
     hit.userData.slot = i;
     hitMeshes.push(hit);
     group.add(g);
-    slots.push({ g, flame, text: '', lit: false, label: null, expanded: false, labelY: d.labelY, lift: ((i >> 1) % 2) * 0.35, lw: 1, lh: 1 });
+    slots.push({ g, wax, flame: null, flameY: (1.43 + STEM[p.row] + waxTopY(WAX_H)) * SC, text: '', lit: false, label: null, expanded: false, labelY: d.labelY, lift: ((i >> 1) % 2) * 0.35, lw: 1, lh: 1 });
   }
   scene.add(group);
   let expandedSlot = -1;
@@ -148,7 +148,13 @@ export function createCandleStands(scene) {
     if (!s) return;
     s.lit = typeof text === 'string';
     s.text = s.lit ? text : '';
-    s.flame.visible = s.lit;
+    if (s.lit && !s.flame) { // 불꽃은 처음 켤 때 만듦
+      s.flame = createRealisticFlame(0.8, i * 1.7);
+      s.flame.position.y = s.flameY;
+      s.g.add(s.flame);
+    }
+    if (s.flame) s.flame.visible = s.lit;
+    s.wax.material = s.lit ? waxOn : waxOff; // 켜진 초는 윗부분이 따뜻하게 비침
     if (!s.lit && s.expanded) { s.expanded = false; if (expandedSlot === i) expandedSlot = -1; }
     renderLabel(s);
   }
@@ -171,8 +177,8 @@ export function createCandleStands(scene) {
     for (let i = 0; i < SLOTS; i++) {
       const s = slots[i];
       if (!s.lit) continue;
-      s.flame.scale.y = 1 + Math.sin(t * 9 + i * 1.7) * 0.18;
-      s.flame.scale.x = 1 + Math.cos(t * 7 + i) * 0.1;
+      if (s.flame) s.flame.scale.y = 1 + Math.sin(t * 9 + i * 1.7) * 0.18;
+      if (s.flame) s.flame.scale.x = 1 + Math.cos(t * 7 + i) * 0.1;
       if (s.label && cam) {
         const d = Math.hypot(cam.x - s.g.position.x, cam.y - (s.g.position.y + s.labelY), cam.z - s.g.position.z);
         const k = s.expanded ? Math.min(1.8, Math.max(1, d / 12)) : Math.min(2.6, Math.max(1, d / 8));

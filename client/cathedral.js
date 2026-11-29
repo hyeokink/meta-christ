@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createCathedralMaterials, createOrnamentTexture } from './textures.js';
-import { createWindowTexture, createRoseWindowTexture, WINDOW_COUNT } from './glass.js'; // 성경 장면 스테인드글라스 15점 + 장미창
+import { createRoseWindowTexture } from './glass.js'; // 성경 장면 스테인드글라스 15점 + 장미창
 import { SEATS } from './world.js';
 import { createFlameGeometry } from './candles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -90,10 +90,9 @@ export function createCathedral() {
   const group = new THREE.Group();
   const flames = [];
 
-  const { darkStoneTex, floorTex, wallMat, archStoneMat, woodMat, darkWoodMat, goldMat } =
+  // scenicTextures: textures.js 가 glass.js 로 만들어 줌. 0~4 제단 쪽 반원(탄생·최후의 만찬·십자가형·부활·성령 강림), 5~14 양옆 벽
+  const { darkStoneTex, floorTex, scenicTextures, wallMat, archStoneMat, woodMat, darkWoodMat, goldMat } =
     createCathedralMaterials();
-  // 창 0~4: 제단 쪽 반원(탄생·최후의 만찬·십자가형·부활·성령 강림), 5~14: 양옆 벽(앞 칸부터 왼쪽/오른쪽)
-  const scenicTextures = Array.from({ length: WINDOW_COUNT }, (_, i) => createWindowTexture(i));
 
   const W = CATHEDRAL_BOUNDS.width;
   const H = CATHEDRAL_BOUNDS.height;

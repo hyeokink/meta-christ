@@ -4,6 +4,7 @@ import * as THREE from 'three';
 //  · albedo(밝은 무늬)  : 색 × 무늬 → 실이 보이는 음영
 //  · height(높낮이)     : bumpMap → 빛을 받으면 실밥·이랑이 입체로 보임
 // 한 무늬 타일이 아바타 위에서 약 0.32 길이를 덮도록 UV 를 맞추세요 (scaleUV).
+// 종류: knit · jersey · denim · wool · rib · hair(머리카락 결) · weave(가방 천)
 export const FABRIC_TILE = 0.32;
 
 const cache = new Map();
@@ -59,6 +60,35 @@ function draw(kind) {
       x.fillStyle = g; x.fillRect(i * 8, 0, 8, S);
     }
     for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(0,0,0,${rnd() * 0.12})`; x.fillRect(rnd() * S, rnd() * S, 1, 4); }
+  } else if (kind === 'hair') { // 머리카락: 위에서 아래로 흐르는 가닥 + 결을 따라 번지는 빛 줄기 (좌우·상하로 이어 붙여도 티 나지 않음)
+    x.fillStyle = '#8c8c8c'; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 26; i++) {
+      const px = rnd() * S; const sway = (rnd() - 0.5) * 16; const lw = 1.2 + rnd() * 2.6;
+      const light = rnd() < 0.5;
+      x.strokeStyle = light ? `rgba(255,255,255,${0.3 + rnd() * 0.45})` : `rgba(0,0,0,${0.25 + rnd() * 0.4})`;
+      x.lineWidth = lw;
+      for (const ox of [-S, 0, S]) {
+        x.beginPath(); x.moveTo(px + ox, 0);
+        x.bezierCurveTo(px + ox + sway, S * 0.33, px + ox - sway, S * 0.66, px + ox, S);
+        x.stroke();
+      }
+    }
+    for (let i = 0; i < 4; i++) { // 넓은 빛 줄기
+      const bx = 10 + rnd() * (S - 20);
+      const g = x.createLinearGradient(bx - 9, 0, bx + 9, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.26)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(bx - 9, 0, 18, S);
+    }
+  } else if (kind === 'weave') { // 가방 천: 촘촘한 격자 + 굵은 보강선(립스톱)
+    x.fillStyle = '#9a9a9a'; x.fillRect(0, 0, S, S);
+    for (let q = 0; q < S; q += 4) {
+      x.fillStyle = 'rgba(240,240,240,0.55)'; x.fillRect(q, 0, 1.6, S);
+      x.fillStyle = 'rgba(60,60,60,0.45)'; x.fillRect(0, q, S, 1.6);
+    }
+    for (let q = 0; q < S; q += 32) {
+      x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillRect(q, 0, 2.4, S); x.fillRect(0, q, S, 2.4);
+    }
+    speckle(700, 0.08);
   }
   return c;
 }
@@ -70,7 +100,8 @@ function textures(kind) {
   albedo.width = albedo.height = height.width;
   const a = albedo.getContext('2d');
   a.drawImage(height, 0, 0);
-  a.fillStyle = 'rgba(255,255,255,0.68)'; a.fillRect(0, 0, albedo.width, albedo.height); // 무늬를 밝게 눌러 색이 너무 어두워지지 않게
+  a.fillStyle = kind === 'hair' ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.68)'; // 무늬를 밝게 눌러 색이 너무 어두워지지 않게 (머리카락은 결이 더 잘 보이게 덜 누름)
+  a.fillRect(0, 0, albedo.width, albedo.height);
   const mk = (cv, srgb) => {
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -84,10 +115,15 @@ function textures(kind) {
   return r;
 }
 
-// 색 + 옷감 질감이 입혀진 재질. kind: 'knit' | 'jersey' | 'denim' | 'wool' | 'rib'
+// 색 + 옷감 질감이 입혀진 재질. kind: 'knit' | 'jersey' | 'denim' | 'wool' | 'rib' | 'hair' | 'weave'
 export function fabricMat(color, kind, extra = {}) {
   const t = textures(kind);
-  return new THREE.MeshStandardMaterial({ color, map: t.map, bumpMap: t.bump, bumpScale: kind === 'denim' || kind === 'wool' ? 1.6 : 2.0, roughness: 0.92, metalness: 0, ...extra });
+  const glossy = kind === 'hair'; // 머리카락은 살짝 윤기가 돌게
+  return new THREE.MeshStandardMaterial({
+    color, map: t.map, bumpMap: t.bump,
+    bumpScale: kind === 'denim' || kind === 'wool' ? 1.6 : glossy ? 1.2 : 2.0,
+    roughness: glossy ? 0.48 : 0.92, metalness: 0, ...extra,
+  });
 }
 
 // 지오메트리의 UV 를 곱해서 무늬 크기를 맞춤 (kx: 둘레 방향 반복 수, ky: 길이 방향 반복 수)

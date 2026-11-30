@@ -52,7 +52,7 @@ function geos() {
     torso: scaleUV(new THREE.CylinderGeometry(0.19, 0.205, 0.34, 12), 3.9, 1.1),
     scarf: new THREE.TorusGeometry(0.15, 0.04, 8, 16),
     head: new THREE.SphereGeometry(1, 16, 12),
-    hair: new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    hair: scaleUV(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), 3, 1), // 머리카락 결이 둘레로 3번 반복
     eye: new THREE.SphereGeometry(0.045, 8, 8),
     leg: scaleUV(new THREE.CylinderGeometry(0.063, 0.058, 0.32, 8), 1.2, 1),
     shoe: new THREE.SphereGeometry(0.075, 8, 8),
@@ -66,7 +66,7 @@ function geos() {
     pony: (() => {
       const P0 = headPt(Math.PI, Math.PI * 0.30, 0.03);
       const pts = [[0, 0, 0], [0, 0.035, -0.075], [0, -0.03, -0.15], [0, -0.15, -0.185], [0.01, -0.27, -0.15], [0.02, -0.33, -0.12]].map(([x, y, z]) => new THREE.Vector3(P0.x + x, P0.y + y, P0.z + z));
-      return taperedTube(pts, (t) => 0.04 + 0.058 * Math.sin(Math.PI * Math.min(1, t * 1.12)), 10, 20);
+      return scaleUV(taperedTube(pts, (t) => 0.04 + 0.058 * Math.sin(Math.PI * Math.min(1, t * 1.12)), 10, 20), 2, 1);
     })(),
     tie: (() => { const P0 = headPt(Math.PI, Math.PI * 0.30, 0.03); const t = new THREE.TorusGeometry(0.052, 0.017, 6, 14); t.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.35, -0.75).normalize())); t.translate(P0.x, P0.y + 0.012, P0.z - 0.055); return t; })(),
     spikes: spikyHairSet(headPt, mergeGeometries),
@@ -75,6 +75,8 @@ function geos() {
     glassRing: new THREE.TorusGeometry(0.062, 0.009, 6, 14),
     glassBridge: new THREE.BoxGeometry(0.07, 0.01, 0.01),
     pack: new THREE.BoxGeometry(0.27, 0.27, 0.1),
+    packPocket: new THREE.BoxGeometry(0.15, 0.09, 0.04), // 가방 앞주머니
+    packFlap: new THREE.BoxGeometry(0.28, 0.06, 0.12), // 가방 덮개
     skirt: scaleUV(new THREE.CylinderGeometry(0.2, 0.3, 0.27, 14, 1, true), 5, 0.85),
   };
   return G;
@@ -157,7 +159,7 @@ export function createLiteAvatar(lookRaw = [], name = '') {
   const cloth = fab(topCol, 'knit'); // 상의·소매: 니트 질감
   const bottomCloth = look[6] === 0 ? fab(topCol, 'denim') : fab(topCol, 'wool', true); // 바지: 데님 / 치마: 울
   const scarfCol = SCARF_COLORS[look[0]];
-  const hairMat = mat(HAIR_COLORS[look[1]]);
+  const hairMat = fab(HAIR_COLORS[look[1]], 'hair', true); // 머리카락: 결이 보이는 질감
   const skirt = look[6] >= 1;
 
   const upper = new THREE.Group(); // 허리에서 숙일 수 있는 상체
@@ -168,7 +170,13 @@ export function createLiteAvatar(lookRaw = [], name = '') {
   torso.scale.set(1.04, 1, 0.88);
   const scarf = add(g.scarf, mat(scarfCol), 0, 0.35, 0.01, upper);
   scarf.rotation.x = Math.PI / 2;
-  if (look[7] === 1) add(g.pack, mat(0x1d4ed8), 0, 0.2, -0.2, upper); // 가방
+  if (look[7] === 1) { // 가방: 천 질감 + 덮개 + 앞주머니
+    const packMat = fab(0x1d4ed8, 'weave');
+    const trimMat = fab(0x153a9e, 'weave');
+    add(g.pack, packMat, 0, 0.2, -0.2, upper);
+    add(g.packFlap, trimMat, 0, 0.31, -0.2, upper);
+    add(g.packPocket, trimMat, 0, 0.15, -0.27, upper);
+  }
 
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.211 - HIP, 0.01);
@@ -241,6 +249,8 @@ export function createLiteAvatar(lookRaw = [], name = '') {
   const parts = {
     upper,
     headGroup,
+    headBase: headGroup.position.clone(), // 고개를 숙일 때 목을 축으로 돌리기 위한 기준 (pose.js)
+    neckY: 0.33,
     eyes: [eyeL, eyeR],
     eyeShines: [],
     leftArmPivot: armL.pivot,

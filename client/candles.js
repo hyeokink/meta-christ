@@ -133,7 +133,7 @@ export function createCandleStands(scene) {
       s.label.material.map.dispose();
     }
     s.label.material.map = tex;
-    s.label.material.depthTest = false; // 멀리서도, 다른 물체 뒤에서도 기도문이 보이게
+    s.label.material.depthTest = true; // 아바타·벽·기둥 뒤에 있으면 가려짐 (예전엔 false 라서 아바타를 뚫고 보였음)
     s.label.material.needsUpdate = true;
     s.label.renderOrder = s.expanded ? 6 : 3;
     s.lw = w * PX;

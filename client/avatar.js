@@ -54,7 +54,7 @@ const DEFAULT_CONFIG = {
   "noseScaleY": 0.85,
   "noseY": 0.57,
   "noseZ": 0.015,
-  "noseColor": "#f97316",
+  "noseColor": "#f3b394", // 피부색보다 살짝 진한 살구색 (예전 #f97316 은 너무 빨갰음)
   "mouthStyle": "smile",
   "mouthSize": 1,
   "mouthScaleY": 1,
@@ -437,7 +437,10 @@ export function createAvatar(overrides = {}) {
   const eyes = [], eyeShines = [];
   const hairTex = createHairStripeTexture(cfg.hairColor, cfg.hairStripeColor, cfg.hairStripeCount);
   const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skinColor, roughness: 0.62 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: hairTex ? '#ffffff' : cfg.hairColor, map: hairTex, roughness: 0.68, side: THREE.DoubleSide });
+  // 머리카락: 줄무늬를 따로 지정하지 않으면 가닥이 보이는 결 무늬 + 윤기 (예전엔 단색이었음)
+  const hairMat = hairTex
+    ? new THREE.MeshStandardMaterial({ color: '#ffffff', map: hairTex, roughness: 0.68, side: THREE.DoubleSide })
+    : fabricMat(cfg.hairColor, 'hair', { side: THREE.DoubleSide });
   const topMat = fabricMat(cfg.topColor, 'knit', { side: THREE.DoubleSide }); // 상의: 니트 질감
   const collarMat = new THREE.MeshStandardMaterial({ color: cfg.collarColor, roughness: 0.62 });
   const pelvisMat = fabricMat(cfg.pelvisColor, 'denim');
@@ -454,7 +457,8 @@ export function createAvatar(overrides = {}) {
   const noseMat = new THREE.MeshStandardMaterial({ color: cfg.noseColor, roughness: 0.5 });
   const mouthMat = new THREE.MeshBasicMaterial({ color: cfg.mouthColor });
   const waistTieMat = new THREE.MeshStandardMaterial({ color: cfg.waistTieColor, roughness: 0.72, side: THREE.DoubleSide });
-  const backpackMat = new THREE.MeshStandardMaterial({ color: cfg.backpackColor, roughness: 0.6 });
+  const backpackMat = fabricMat(cfg.backpackColor, 'weave'); // 가방 천: 촘촘한 격자 무늬
+  const backpackTrimMat = fabricMat(new THREE.Color(cfg.backpackColor).multiplyScalar(0.72), 'weave'); // 덮개·앞주머니는 한 톤 어둡게
   const strapMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.65 });
   const hatMat = cfg.hat === 'beanie' ? fabricMat(cfg.hatColor, 'rib', { side: THREE.DoubleSide })
     : cfg.hat === 'cap' ? fabricMat(cfg.hatColor, 'denim', { side: THREE.DoubleSide })
@@ -531,10 +535,29 @@ export function createAvatar(overrides = {}) {
     bodyGroup.add(belt);
   }
   if (cfg.backpack) {
+    // 가방: 천 질감 몸통 + 한 톤 어두운 덮개·앞주머니 + 지퍼 + 손잡이 + 어깨끈
     const packZ = -(torsoParams.d * 0.5 * cfg.torsoMidWidth + 0.055);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(torsoParams.w * 0.72, torsoParams.h * 0.72, 0.12), backpackMat);
-    pack.position.set(0, torsoCenterY + 0.01, packZ);
+    const packW = torsoParams.w * 0.72, packH = torsoParams.h * 0.72;
+    const packY = torsoCenterY + 0.01;
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(packW, packH, 0.12), backpackMat);
+    pack.position.set(0, packY, packZ);
     bodyGroup.add(pack);
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(packW * 1.02, packH * 0.24, 0.14), backpackTrimMat); // 위 덮개
+    flap.position.set(0, packY + packH * 0.5 - packH * 0.12, packZ - 0.004);
+    bodyGroup.add(flap);
+    const pocketY = packY - packH * 0.16;
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(packW * 0.68, packH * 0.38, 0.05), backpackTrimMat); // 앞주머니
+    pocket.position.set(0, pocketY, packZ - 0.085);
+    bodyGroup.add(pocket);
+    const zip = new THREE.Mesh(new THREE.BoxGeometry(packW * 0.68, 0.012, 0.012), strapMat); // 주머니 지퍼
+    zip.position.set(0, pocketY + packH * 0.19, packZ - 0.114);
+    bodyGroup.add(zip);
+    const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.03, 0.01), strapMat);
+    zipPull.position.set(packW * 0.2, pocketY + packH * 0.19 - 0.014, packZ - 0.12);
+    bodyGroup.add(zipPull);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 12, Math.PI), strapMat); // 손잡이
+    handle.position.set(0, packY + packH * 0.5 + 0.006, packZ - 0.004);
+    bodyGroup.add(handle);
     [-1, 1].forEach((side) => {
       const strap = new THREE.Mesh(new THREE.TorusGeometry(torsoParams.d * 0.54, 0.014, 8, 18, Math.PI * 1.1), strapMat);
       strap.rotation.y = Math.PI / 2;
@@ -555,9 +578,10 @@ export function createAvatar(overrides = {}) {
 
   if (cfg.hairStyle !== 'bald') {
     const baseOff = 0.004, hThick = cfg.hairThickness;
-    headGroup.add(new THREE.Mesh(createThickLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI * 0.35, headParams, baseOff, hThick, 36, 12), hairMat));
+    // 머리카락 결 무늬: 둘레 방향으로 몇 번 반복할지(kx)는 덮는 각도에 비례
+    headGroup.add(new THREE.Mesh(scaleUV(createThickLoftedPatchGeometry(0, Math.PI * 2, 0, Math.PI * 0.35, headParams, baseOff, hThick, 36, 12), 3, 1), hairMat));
     const backSpan = cfg.hairStyle === 'bob' || cfg.hairStyle === 'long' ? 0.52 + cfg.hairLength * 0.35 : 0.36 + cfg.hairLength * 0.25;
-    headGroup.add(new THREE.Mesh(createThickLoftedPatchGeometry(Math.PI, Math.PI * 1.18, Math.PI * 0.18, Math.PI * backSpan, headParams, baseOff + 0.002, hThick, 28, 14), hairMat));
+    headGroup.add(new THREE.Mesh(scaleUV(createThickLoftedPatchGeometry(Math.PI, Math.PI * 1.18, Math.PI * 0.18, Math.PI * backSpan, headParams, baseOff + 0.002, hThick, 28, 14), 2, 1), hairMat));
     [-1, 1].forEach((side) => {
       const sidePhiLen = cfg.hairStyle === 'long' ? 0.55 : cfg.hairStyle === 'bob' ? 0.45 : 0.30;
       headGroup.add(new THREE.Mesh(createThickLoftedPatchGeometry(side * Math.PI * 0.52, Math.PI * 0.40, Math.PI * 0.26, Math.PI * sidePhiLen, headParams, baseOff + 0.002, hThick, 18, 10), hairMat));
@@ -569,7 +593,7 @@ export function createAvatar(overrides = {}) {
       const k = 0.85 + cfg.hairLength * 0.5;
       const pts = [[0, 0, 0], [0, 0.035, -0.075], [0, -0.03, -0.15], [0, -0.15 * k, -0.185], [0.01, -0.27 * k, -0.15], [0.02, -0.33 * k, -0.12]]
         .map(([x, y, z]) => new THREE.Vector3(P0.x + x, P0.y + y, P0.z + z));
-      headGroup.add(new THREE.Mesh(taperedTube(pts, (t) => 0.04 + 0.058 * Math.sin(Math.PI * Math.min(1, t * 1.12)), 12, 28), hairMat));
+      headGroup.add(new THREE.Mesh(scaleUV(taperedTube(pts, (t) => 0.04 + 0.058 * Math.sin(Math.PI * Math.min(1, t * 1.12)), 12, 28), 2, 1), hairMat));
       const gather = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), hairMat);
       gather.position.set(P0.x, P0.y + 0.012, P0.z - 0.018); gather.scale.set(1, 1, 0.9);
       headGroup.add(gather);
@@ -582,7 +606,7 @@ export function createAvatar(overrides = {}) {
       headGroup.add(new THREE.Mesh(spikyHairSet(headPt, mergeGeometries), hairMat));
     }
     if (cfg.bangStyle !== 'none' && cfg.hairStyle !== 'spiky') {
-      headGroup.add(new THREE.Mesh(createThickFrontBangGeometry(headParams, baseOff + 0.003, hThick, cfg.bangStyle, cfg.bangLength, cfg.bangSlits, cfg.bangGap, cfg.bangAsym), hairMat));
+      headGroup.add(new THREE.Mesh(scaleUV(createThickFrontBangGeometry(headParams, baseOff + 0.003, hThick, cfg.bangStyle, cfg.bangLength, cfg.bangSlits, cfg.bangGap, cfg.bangAsym), 1.5, 1), hairMat));
     }
   }
 
@@ -865,7 +889,11 @@ export function createAvatar(overrides = {}) {
 
   return {
     group: avatar,
-    parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftElbow, rightElbow, leftLegPivot, rightLegPivot, eyes, eyeShines },
+    parts: {
+      upper, headGroup, leftArmPivot, rightArmPivot, leftElbow, rightElbow, leftLegPivot, rightLegPivot, eyes, eyeShines,
+      headBase: headGroup.position.clone(), // 고개를 숙일 때 목을 축으로 돌리기 위한 기준 (pose.js): 고개를 든 머리 위치와 목 관절 높이
+      neckY: torsoParams.h - 0.01,
+    },
     materials: { scarf: collarMat, hair: hairMat, skin: skinMat, top: topMat, bottom: bottomMat, pelvis: pelvisMat, shoe: shoeMat, hat: hatMat, backpack: backpackMat },
   };
 }

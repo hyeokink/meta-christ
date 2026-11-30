@@ -3,32 +3,37 @@ import * as THREE from 'three';
 // 머리카락·모자 모양을 만드는 공용 지오메트리 도우미 (전체 아바타 avatar.js 와 가벼운 아바타 avatarLite.js 가 같이 씀)
 
 // 끝으로 갈수록 가늘어지는 관. points: 지나갈 점들, radiusFn(t): 0~1 위치의 반지름 → 묶은 머리 꼬리에 사용
+// UV: u = 둘레(0~1), v = 길이(0~1). 이음선에서 무늬가 늘어나지 않도록 둘레 첫 점을 한 번 더 둠
 export function taperedTube(points, radiusFn, radial = 10, tubular = 24) {
   const curve = new THREE.CatmullRomCurve3(points);
   const frames = curve.computeFrenetFrames(tubular, false);
   const pos = [];
+  const uvs = [];
   const idx = [];
+  const stride = radial + 1;
   for (let i = 0; i <= tubular; i++) {
     const t = i / tubular;
     const P = curve.getPointAt(t);
     const N = frames.normals[i];
     const B = frames.binormals[i];
     const r = radiusFn(t);
-    for (let j = 0; j < radial; j++) {
+    for (let j = 0; j <= radial; j++) {
       const a = (j / radial) * Math.PI * 2;
       const c = Math.cos(a); const s = Math.sin(a);
       pos.push(P.x + r * (c * N.x + s * B.x), P.y + r * (c * N.y + s * B.y), P.z + r * (c * N.z + s * B.z));
+      uvs.push(j / radial, 1 - t);
     }
   }
   for (let i = 0; i < tubular; i++) {
     for (let j = 0; j < radial; j++) {
-      const a = i * radial + j; const b = i * radial + ((j + 1) % radial);
-      const c = (i + 1) * radial + j; const d = (i + 1) * radial + ((j + 1) % radial);
+      const a = i * stride + j; const b = a + 1;
+      const c = (i + 1) * stride + j; const d = c + 1;
       idx.push(a, b, c, b, d, c); // 바깥쪽이 앞면이 되는 순서
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;

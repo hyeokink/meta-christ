@@ -119,9 +119,9 @@ export class RemotePlayers {
     p.hiddenAt = want ? 0 : (p.hiddenAt || this._now);
   }
 
-  // 이 좌석(방석)에 누군가 앉아 있는지
+  // 이 좌석(방석)에 누군가 앉아 있는지 (앉은 채 기도 중인 사람 포함)
   isSeatTaken(x, z) {
-    for (const p of this.map.values()) if (p.st === STATE.SIT && Math.hypot(p.tx - x, p.tz - z) < 0.6) return true;
+    for (const p of this.map.values()) if ((p.st === STATE.SIT || p.st === STATE.SIT_PRAY) && Math.hypot(p.tx - x, p.tz - z) < 0.6) return true;
     return false;
   }
 

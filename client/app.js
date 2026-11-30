@@ -580,7 +580,11 @@ function applyLook(look) {
 function doEmote(st) {
   tapTarget = null;
   cursorGroundTarget = null;
-  if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
+  if (st === STATE.PRAY && seat) { // 앉아 있으면 일어나지 않고 앉은 채로 기도 (다시 누르면 앉은 자세로 돌아옴)
+    emote = emote === STATE.SIT_PRAY ? STATE.SIT : STATE.SIT_PRAY;
+    emoteEnd = 0;
+    bubbleUntil = 0;
+  } else if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
   else {
     emote = st;
     // 안녕: 2초간 손 흔들기 / 감사: 숙였다가 바로 일어남 / 둘 다 이름표 자리에 말풍선을 2초 보임
@@ -590,7 +594,7 @@ function doEmote(st) {
     else if (st === STATE.BOW) { bubbleText = '감사합니다'; bubbleUntil = now + 2000; playThanksSound(); }
     else bubbleUntil = 0;
   }
-  ui.setEmoteActive(emote);
+  ui.setEmoteActive(emote === STATE.SIT_PRAY ? STATE.PRAY : emote);
 }
 
 // 초를 누르려면 가까이 있어야 함. 멀리서 누르면 촛대 앞까지 걸어간 뒤 열림
@@ -640,7 +644,7 @@ const ui = createUI({
   },
   onEmote: (st) => {
     cancelAuto();
-    if (seat) standUp(() => doEmote(st)); else doEmote(st);
+    if (seat && st !== STATE.PRAY) standUp(() => doEmote(st)); else doEmote(st); // 기도만 앉은 채로 함
   },
   onLight: (slot, text) => net.sendJSON({ t: 'light', s: slot, text }),
   onSnuff: (slot) => net.sendJSON({ t: 'snuff', s: slot }),

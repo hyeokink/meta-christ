@@ -44,17 +44,19 @@ export function updatePose(parts, ps, st, dt) {
   ps.t += dt;
   const k = Math.min(1, dt * 8);
   const to = (key, on) => { ps[key] += ((on ? 1 : 0) - ps[key]) * k; };
-  to('sit', st === STATE.SIT);
+  const seatedPray = st === STATE.SIT_PRAY; // 앉은 채로 기도
+  to('sit', st === STATE.SIT || seatedPray);
   to('kneel', st === STATE.KNEEL);
-  to('pray', st === STATE.PRAY);
+  to('pray', st === STATE.PRAY || seatedPray);
   to('greet', st === STATE.GREET);
   to('bow', st === STATE.BOW);
-  to('closed', st === STATE.PRAY);
+  to('closed', st === STATE.PRAY || seatedPray);
 
   const hands = ps.pray; // 두 손 모으기 (기도)
   const legs = ps.sit * -1.4 + ps.kneel * 1.2;
   // 감사(BOW)는 팔을 상체에 붙인 채(팔 회전 없음) 허리만 숙임 → 손이 몸통 옆에 붙어 있음
-  const armsX = ps.sit * -0.55 + ps.kneel * -0.2 + hands * PRAY.shoulderX;
+  // 앉아서 기도할 때는 무릎 위에 올려 둔 팔 각도를 기도 자세로 바꿔야 하므로, 기도가 진행될수록 앉은 팔 각도는 빼 줌
+  const armsX = (ps.sit * -0.55 + ps.kneel * -0.2) * (1 - hands) + hands * PRAY.shoulderX;
   const waist = ps.bow * 0.95 + ps.pray * PRAY.waist; // 허리 숙임
   const head = ps.pray * PRAY.head + ps.bow * 0.12 + ps.kneel * 0.15; // 고개 숙임 (목을 축으로)
   // 안녕(GREET): 아바타 기준 오른손(x<0 쪽 팔)을 들어 흔들고, 몸통은 반대쪽(왼쪽)으로 살짝 기울임

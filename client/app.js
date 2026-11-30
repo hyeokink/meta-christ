@@ -182,6 +182,32 @@ function playThanksSound(vol = 1) { // 감사: 부드럽게 내려가는 두 음
   tone({ f0: 523, at: 0.16, dur: 0.5, vol: 0.055 * vol, type: 'triangle' });
 }
 
+// 낮고 긴 종소리: 서로 어긋난 배음 여러 개가 각자 다른 속도로 잦아듦. strikes 번, gap 초 간격으로 울림
+function playBell(strikes = 1, gap = 3.4) {
+  try {
+    ensureAudioCtx();
+    if (!audioCtx) return;
+    const base = 110; // 낮은 소리
+    const partials = [[0.5, 1.0, 9], [1, 0.9, 8], [1.19, 0.5, 6], [1.5, 0.3, 5], [2, 0.4, 4], [2.74, 0.2, 3], [3.0, 0.12, 2.4], [4.07, 0.08, 1.6]]; // [배수, 세기, 잦아드는 초]
+    for (let k = 0; k < strikes; k++) {
+      const t0 = audioCtx.currentTime + 0.05 + k * gap;
+      partials.forEach(([ratio, amp, decay]) => {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = base * ratio;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.09 * amp, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+        osc.connect(g);
+        g.connect(sfxBus || audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + decay + 0.1);
+      });
+    }
+  } catch (e) { /* 무시 */ }
+}
+
 // ── 파이프 오르간 성가: 배음이 많은 파형 + 페달 저음 + 잔향(리버브) ──
 const CHORD_SEC = 4;
 const HYMN = [
@@ -626,6 +652,32 @@ myLook = [...ui.initialLook];
 applyLook(myLook);
 setSelfLabel(myName);
 
+// 기도 시작/끝 안내. announce=false 면 소리·안내 없이 상태만 기억 (기도 도중에 들어온 경우)
+let massKey = null;
+let massName = '';
+function handleMass(m, announce) {
+  const key = m && m.active ? `${m.id}:${m.startsAt}` : null;
+  if (announce) {
+    if (key && key !== massKey) { // 기도 시작
+      playBell(3);
+      ui.showAnnounce({
+        size: 'big', ms: 10000,
+        title: `🔔 ${m.name} 시간입니다`,
+        lines: ['잠시 하던 일을 멈추고,', '모두 자리에 앉아 또는 선 자리에서', '함께 기도합시다.'],
+      });
+    } else if (!key && massKey) { // 기도 끝
+      playBell(2);
+      ui.showAnnounce({
+        size: 'small', ms: 5000,
+        title: `${massName}을(를) 마칩니다`,
+        lines: ['함께해 주셔서 감사합니다. 평안히 머무르세요.'],
+      });
+    }
+  }
+  massKey = key;
+  if (key) massName = m.name;
+}
+
 // 입장 창 없이 바로 접속 (이름은 처음엔 무작위, 이후엔 이름표를 눌러 변경)
 const startConnect = () =>
   net.connect(() => ({ name: myName, look: myLook, uid, x: kidAvatar.position.x, z: kidAvatar.position.z }));
@@ -655,6 +707,7 @@ net.on('welcome', (m) => {
   m.players.forEach((p) => remote.add(p));
   candles.setAll(m.candles);
   mySlot = Number.isInteger(m.mine) ? m.mine : -1;
+  handleMass(m.mass, false); // 기도 도중에 들어와도 종소리·안내는 없음
   ui.setMass(m.mass);
   ui.setStat(m.stat);
   ui.setServerTime(m.serverTime);
@@ -677,7 +730,7 @@ net.on('snap', (s) => remote.applySnapshot(s));
 net.on('candle', (m) => candles.set(m.s, m.text));
 net.on('candleOff', (m) => { candles.set(m.s, null); if (m.s === mySlot) mySlot = -1; });
 net.on('mine', (m) => { mySlot = m.s; });
-net.on('mass', (m) => ui.setMass(m.m));
+net.on('mass', (m) => { handleMass(m.m, true); ui.setMass(m.m); });
 net.on('stat', (m) => ui.setStat({ n: m.n, level: m.level }));
 net.on('notice', (m) => ui.toast(m.msg));
 net.on('care', (m) => ui.showCare(m.msg));

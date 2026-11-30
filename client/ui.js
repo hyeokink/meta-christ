@@ -245,11 +245,37 @@ export function createUI(cb) {
     setTimeout(() => t.remove(), 4500);
   }
 
-  document.body.append(profileCard, lookDlg, candleDlg, fan, menuBtn, menuPanel, toasts, careBox);
+  // ── 기도 시간 안내창 (큰 창 10초 / 작은 창 5초) ──
+  const announce = h('div', { id: 'announce', hidden: true });
+  let annTimer = null;
+  let annHideTimer = null;
+  function hideAnnounce() {
+    clearTimeout(annTimer);
+    announce.classList.remove('show');
+    clearTimeout(annHideTimer);
+    annHideTimer = setTimeout(() => { announce.hidden = true; }, 700);
+  }
+  function showAnnounce({ title, lines = [], size = 'big', ms = 10000 }) {
+    clearTimeout(annTimer);
+    clearTimeout(annHideTimer);
+    announce.className = size;
+    announce.replaceChildren(
+      h('div', { class: 'ann-title' }, title),
+      ...lines.map((t) => h('p', { class: 'ann-line' }, t)),
+    );
+    announce.hidden = false;
+    void announce.offsetWidth; // 나타나는 효과가 다시 시작되도록
+    announce.classList.add('show');
+    annTimer = setTimeout(hideAnnounce, ms);
+  }
+  announce.addEventListener('click', hideAnnounce);
+
+  document.body.append(profileCard, lookDlg, candleDlg, fan, menuBtn, menuPanel, toasts, careBox, announce);
   applySettings();
 
   return {
     settings,
+    showAnnounce,
     openProfile,
     openCandle,
     toast,

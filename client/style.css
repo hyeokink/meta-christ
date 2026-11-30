@@ -250,3 +250,27 @@ textarea::placeholder { color: rgba(255, 243, 209, 0.5); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 5px 10px; font-size: 12px; }
 .chip.on { background: rgba(220, 177, 60, 0.5); border-color: rgba(255, 224, 138, 0.9); }
+
+/* 기도 시간 안내창 */
+#announce {
+  position: fixed; left: 50%; z-index: 35; transform: translate(-50%, -46%);
+  opacity: 0; transition: opacity 0.7s ease, transform 0.7s ease;
+  color: #fff3d1; text-align: center; cursor: pointer;
+  background: rgba(24, 19, 16, 0.55); backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 224, 178, 0.4);
+}
+#announce.show { opacity: 1; }
+#announce.big {
+  top: 50%; width: min(520px, calc(100vw - 32px)); padding: 34px 26px; border-radius: 20px;
+  box-shadow: 0 0 60px rgba(255, 214, 140, 0.18);
+}
+#announce.big.show { transform: translate(-50%, -50%); }
+#announce.big .ann-title { font-size: 26px; font-weight: 700; color: #ffe9b8; margin-bottom: 14px; letter-spacing: 0.02em; }
+#announce.big .ann-line { font-size: 17px; line-height: 1.8; }
+#announce.small {
+  top: 64px; width: min(340px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 14px;
+}
+#announce.small.show { transform: translate(-50%, 0); }
+#announce.small .ann-title { font-size: 15px; font-weight: 700; color: #ffe9b8; margin-bottom: 4px; }
+#announce.small .ann-line { font-size: 13px; line-height: 1.6; }
+@media (prefers-reduced-motion: reduce) { #announce { transition: opacity 0.2s; } }

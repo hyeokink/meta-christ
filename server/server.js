@@ -23,7 +23,7 @@ const dayKey = (d = new Date()) => new Date(d.getTime() + 9 * 3600_000).toISOStr
 const store = await createStore(cfg);
 const bus = await createBus(cfg);
 
-const world = { candles: [], visits: {} }; // candles: [{ s, uid, text, exp }]
+const world = { candles: [], visits: {}, amen: {} }; // candles: [{ s, uid, text, exp, amen: [uid...] }], amen: { uid: { n, t } } = 내 촛불에 함께 기도한 사람 누적 수
 const bw = { month: monthKey(), bytes: 0 };
 let worldDirty = false;
 let lastSavedBytes = 0;
@@ -40,8 +40,11 @@ function loadWorld(doc) {
   if (!doc) return;
   const now = Date.now();
   // 예전 형식(기도문 없는 촛불)은 버림
-  world.candles = (doc.candles || []).filter((c) => c.exp > now && typeof c.text === 'string' && c.s >= 0 && c.s < cfg.candleSlots);
+  world.candles = (doc.candles || [])
+    .filter((c) => c.exp > now && typeof c.text === 'string' && c.s >= 0 && c.s < cfg.candleSlots)
+    .map((c) => ({ ...c, amen: Array.isArray(c.amen) ? c.amen.slice(0, 300) : [] }));
   world.visits = doc.visits || {};
+  world.amen = doc.amen && typeof doc.amen === 'object' ? doc.amen : {};
   if (doc.bw && doc.bw.month === bw.month) bw.bytes = doc.bw.bytes || 0;
   lastSavedBytes = bw.bytes;
 }
@@ -49,7 +52,9 @@ loadWorld(await store.load().catch((e) => { console.warn('[store] load 실패:',
 
 async function persist() {
   if (!worldDirty && bw.bytes === lastSavedBytes) return;
-  const doc = { v: 2, candles: world.candles, visits: world.visits, bw };
+  const cutoff = Date.now() - 120 * DAY; // 120일 넘게 소식이 없는 사람의 누적 수는 정리 (저장 크기 관리)
+  for (const [k, v] of Object.entries(world.amen)) if (!v || v.t < cutoff) delete world.amen[k];
+  const doc = { v: 3, candles: world.candles, visits: world.visits, amen: world.amen, bw };
   try {
     await store.save(doc);
     worldDirty = false;
@@ -105,7 +110,7 @@ class Player {
     this.lastMoveAt = Date.now(); this.dirty = false; this.moved = false; this.rescan = false;
     this.interest = new Set(); this.room = null; this.alive = true;
     this.tokens = 40; this.tokAt = Date.now(); this.strikes = 0;
-    this.lastCandleAt = 0; this.lastProfileAt = 0; this.uid = '';
+    this.lastCandleAt = 0; this.lastProfileAt = 0; this.lastAmenAt = 0; this.uid = '';
   }
 }
 
@@ -180,12 +185,21 @@ function allocId() {
   return 0;
 }
 
+// 지금 기도 동작(서서/앉아서) 중인 사람 수: 성당의 조명과 '함께 기도 중' 표시에 쓰임
+const praying = () => {
+  let n = 0;
+  for (const q of players.values()) if (q.st === STATE.PRAY || q.st === STATE.SIT_PRAY) n++;
+  return n;
+};
+let lastPray = 0;
+const ipAmen = new Map(); // ip → { t, n }: 같은 곳에서 한 시간에 40번까지만 '함께 기도'
+
 let statTimer = null;
 function scheduleStat() {
   if (statTimer) return;
   statTimer = setTimeout(() => {
     statTimer = null;
-    globalBroadcast({ t: 'stat', n: online, level: currentLevel });
+    globalBroadcast({ t: 'stat', n: online, level: currentLevel, pray: praying() });
   }, 1500);
 }
 
@@ -257,10 +271,12 @@ function onJoin(p, m) {
 
   sendJSON(p, {
     t: 'welcome', id, name: p.name, look: p.look, room: room.id, players: roster,
-    candles: world.candles.map((c) => ({ s: c.s, text: c.text })),
+    candles: world.candles.map((c) => ({ s: c.s, text: c.text, n: c.amen.length })),
+    amened: world.candles.filter((c) => c.amen.includes(p.uid)).map((c) => c.s),
+    amenTotal: world.amen[p.uid]?.n || 0,
     mine: world.candles.find((c) => c.uid === p.uid)?.s ?? -1,
     mass: getMassState(Date.now(), cfg.massDemo),
-    stat: { n: online, level: currentLevel },
+    stat: { n: online, level: currentLevel, pray: praying() },
     serverTime: Date.now(), tier: cfg.tier,
     cfg: { tickHz: cfg.tickHz, visibleCap: cfg.visibleCap, prayerMax: cfg.prayerMax, candleSlots: cfg.candleSlots },
   });
@@ -270,7 +286,7 @@ function onJoin(p, m) {
 
 function onMove(p, v) {
   let { x, z, ry, st } = decodeMove(v);
-  if (st > STATE.BOW) return;
+  if (st > STATE.SIT_PRAY) return; // 0~7 (앉은 채 기도 포함)만 허용
   const now = Date.now();
   const dt = clamp((now - p.lastMoveAt) / 1000, 0.02, 1.5);
   p.lastMoveAt = now;
@@ -338,9 +354,9 @@ function onLight(p, m) {
   if (mine && mine.s !== s) return notice(p, '촛불은 한 개만 켤 수 있어요.');
   p.lastCandleAt = now;
   if (at) { at.text = r.text; at.exp = now + cfg.candleTtlMs; }
-  else world.candles.push({ s, uid: p.uid, text: r.text, exp: now + cfg.candleTtlMs });
+  else world.candles.push({ s, uid: p.uid, text: r.text, exp: now + cfg.candleTtlMs, amen: [] });
   worldDirty = true;
-  globalBroadcast({ t: 'candle', s, text: r.text });
+  globalBroadcast({ t: 'candle', s, text: r.text, n: world.candles.find((c) => c.s === s)?.amen.length || 0 });
   sendMine(p.uid, s);
   notice(p, at ? '기도문을 고쳤어요.' : '촛불을 켰어요.');
 }
@@ -353,6 +369,29 @@ function onSnuff(p, m) {
   globalBroadcast({ t: 'candleOff', s: c.s });
   sendMine(p.uid, -1);
   notice(p, '촛불을 껐어요.');
+}
+
+// 다른 분의 촛불 기도에 '함께 기도해요'. 사람(uid)마다 촛불 하나에 한 번. 촛불 주인에게는 몇 명이 함께했는지 알려 줌
+function onAmen(p, m) {
+  const now = Date.now();
+  const s = Number(m.s);
+  if (!Number.isInteger(s) || s < 0 || s >= cfg.candleSlots) return;
+  if (now - p.lastAmenAt < 700) return; // 연타 방지
+  const c = world.candles.find((q) => q.s === s);
+  if (!c) return notice(p, '이미 꺼진 촛불이에요.');
+  if (c.uid === p.uid) return notice(p, '내 촛불이에요.');
+  if (c.amen.includes(p.uid) || c.amen.length >= 300) return sendJSON(p, { t: 'amenOk', s, again: true });
+  const rec = ipAmen.get(p.ip);
+  if (!rec || now - rec.t > 3600_000) ipAmen.set(p.ip, { t: now, n: 1 });
+  else if (++rec.n > 40) return notice(p, '잠시 뒤에 다시 함께 기도해 주세요.');
+  p.lastAmenAt = now;
+  c.amen.push(p.uid);
+  const tot = world.amen[c.uid] || (world.amen[c.uid] = { n: 0, t: now });
+  tot.n++; tot.t = now;
+  worldDirty = true;
+  globalBroadcast({ t: 'amen', s, n: c.amen.length });
+  sendJSON(p, { t: 'amenOk', s });
+  for (const q of players.values()) if (q.uid === c.uid) sendJSON(q, { t: 'amenNote', s, n: c.amen.length, total: tot.n });
 }
 
 function handleMessage(p, data, isBinary) {
@@ -370,6 +409,7 @@ function handleMessage(p, data, isBinary) {
   switch (m.t) {
     case 'light': return onLight(p, m);
     case 'snuff': return onSnuff(p, m);
+    case 'amen': return onAmen(p, m);
     case 'profile': return onProfile(p, m);
     default: // 'hb' 등은 무시 (연결 유지용)
   }
@@ -379,7 +419,7 @@ function handleMessage(p, data, isBinary) {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json',
 };
 
 function serveStatic(req, res) {
@@ -453,8 +493,10 @@ setInterval(() => { // 1초: 대역폭 단계, 월 초기화, 미사 단계
   if (lv !== currentLevel) {
     console.log(`[bandwidth] level ${currentLevel} → ${lv} (${(bw.bytes / 1e9).toFixed(2)}GB 전송)`);
     currentLevel = lv;
-    globalBroadcast({ t: 'stat', n: online, level: currentLevel });
+    globalBroadcast({ t: 'stat', n: online, level: currentLevel, pray: praying() });
   }
+  const pr = praying();
+  if (pr !== lastPray) { lastPray = pr; globalBroadcast({ t: 'stat', n: online, level: currentLevel, pray: pr }); }
   const ms = getMassState(Date.now(), cfg.massDemo);
   const sig = ms.active ? `${ms.id}:${ms.phaseKey}:${ms.startsAt}` : 'idle';
   if (sig !== massSig) { massSig = sig; globalBroadcast({ t: 'mass', m: ms }); }
@@ -462,6 +504,7 @@ setInterval(() => { // 1초: 대역폭 단계, 월 초기화, 미사 단계
 
 setInterval(() => { // 1분: 만료된 촛불 정리
   const now = Date.now();
+  for (const [ip, r] of ipAmen) if (now - r.t > 3600_000) ipAmen.delete(ip);
   const gone = world.candles.filter((c) => c.exp <= now);
   if (gone.length) {
     world.candles = world.candles.filter((c) => c.exp > now);

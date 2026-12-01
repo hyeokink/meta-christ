@@ -274,3 +274,43 @@ textarea::placeholder { color: rgba(255, 243, 209, 0.5); }
 #announce.small .ann-title { font-size: 15px; font-weight: 700; color: #ffe9b8; margin-bottom: 4px; }
 #announce.small .ann-line { font-size: 13px; line-height: 1.6; }
 @media (prefers-reduced-motion: reduce) { #announce { transition: opacity 0.2s; } }
+
+/* ───────── 오늘의 창 · 기도 기록 · 기도 카드 · 함께 기도 ───────── */
+.overlay {
+  position: fixed; inset: 0; z-index: 40; overflow-y: auto;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: radial-gradient(ellipse at center, rgba(20, 16, 14, 0.55), rgba(20, 16, 14, 0.92));
+}
+.overlay .join-card { max-height: calc(100vh - 32px); overflow-y: auto; }
+#menu-panel { max-height: calc(100vh - 90px); overflow-y: auto; }
+.daily-btn { padding: 2px 8px; font-size: 12px; border-radius: 10px; }
+.daily-title { font-size: 20px; font-weight: 600; color: #ffe9b8; }
+.daily-ref { font-size: 12px; color: #bfb299; }
+.daily-text { font-size: 14px; line-height: 1.7; }
+.daily-ask { font-size: 13px; line-height: 1.6; color: #ffe08a; }
+
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-head strong { font-size: 16px; color: #ffe9b8; }
+.cal-head button { width: 38px; font-size: 18px; padding: 4px 0; }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-week span { text-align: center; font-size: 11px; color: #cdbf9f; }
+.cal-cell {
+  min-height: 44px; padding: 4px 0 5px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  background: rgba(255, 248, 235, 0.06); border: 1px solid transparent; border-radius: 8px; font-size: 12px;
+}
+.cal-cell.today { border-color: rgba(255, 224, 138, 0.7); }
+.cal-cell.sel { background: rgba(220, 177, 60, 0.32); }
+.cal-dots { display: flex; gap: 3px; height: 8px; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.dot.v { background: #cdbf9f; }
+.dot.p { background: #ffd34d; box-shadow: 0 0 4px #ffd34d; }
+.cal-legend { font-size: 12px; color: #cdbf9f; }
+.cal-sel { font-size: 13px; line-height: 1.6; color: #fff3d1; }
+.candle-log { list-style: none; font-size: 13px; line-height: 1.7; color: #e9dcc3; }
+.card-preview { width: 100%; max-height: 46vh; object-fit: contain; border-radius: 10px; }
+#amen-btn {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 16;
+  bottom: calc(170px + env(safe-area-inset-bottom, 0px)); padding: 12px 18px; border-radius: 24px;
+  font-size: 15px; font-weight: 600; background: rgba(24, 19, 16, 0.88); border: 1.5px solid rgba(255, 224, 138, 0.8);
+}
+#amen-btn:disabled { opacity: 0.7; }

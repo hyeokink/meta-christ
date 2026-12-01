@@ -11,6 +11,9 @@ import { SCARF_COLORS, HAIR_COLORS, TOP_COLORS, lookToConfig, structureKey, load
 import { BOUNDS, STATE, clampToWorld } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
 import { collide, groundY, SEATS, candlePos, pewZ, seatRow } from './world.js';
+import { createAdvent } from './advent.js';
+import * as hist from './history.js';
+import { adventInfo, todayIntention, windowSpot } from './liturgy.js';
 
 // 1. 씬, 카메라, 렌더러
 const scene = new THREE.Scene();
@@ -37,7 +40,8 @@ controls.maxPolarAngle = Math.PI * 0.55;
 controls.minPolarAngle = Math.PI * 0.10;
 
 // 2. 조명
-scene.add(new THREE.AmbientLight(0xffedd5, 0.85));
+const ambientLight = new THREE.AmbientLight(0xffedd5, 0.85);
+scene.add(ambientLight);
 scene.add(new THREE.HemisphereLight(0xffe6c2, 0x2d241e, 0.9));
 
 const apseLight = new THREE.PointLight(0xffdfa8, 40, 68, 1.3);
@@ -53,6 +57,10 @@ scene.add(apseLight);
 // 3. 성당 및 아바타 생성
 const { group: cathedralGroup, flames, cushions } = createCathedral();
 scene.add(cathedralGroup);
+
+// 대림 화환: 대림 시기에만 보이고, 주일마다 초가 하나씩 켜짐 (날짜는 liturgy.js)
+const advent = createAdvent(scene);
+setInterval(() => advent.refresh(), 60_000);
 
 // 내 아바타: 저장된 '모습(look)'으로 만듦. 모습이 바뀌면 rebuildAvatar 로 새로 만들고 이전 것은 해제함
 let myLook = loadSavedLook();
@@ -527,6 +535,20 @@ const net = new Net();
 const remote = new RemotePlayers(scene);
 const candles = createCandleStands(scene);
 const poseState = createPoseState();
+let prayCount = 0; // 지금 기도 동작 중인 사람 수 (서버가 알려 줌). 많을수록 제단 쪽 조명이 따뜻하고 밝아짐
+const amenN = new Map(); // 촛대 번호 → 함께 기도한 사람 수
+const amened = new Set(); // 내가 이미 함께 기도한 촛대
+let amenDirty = true;
+let amenShownSlot = -2;
+let prayHold = 0; // 기도 동작을 유지한 시간(초). 10초가 넘으면 오늘 기도한 날로 기록
+let prayMarked = false;
+let massSec = 0; // 정해진 기도 시간에 함께 있은 시간(초). 60초가 넘으면 기록
+let massMarked = false;
+let pendingLook = null; // '창 앞으로 가기' 도착 후 창 쪽으로 몸과 카메라를 돌림
+let pendingLookAt = 0;
+const _warmA = new THREE.Color(0xffdfa8);
+const _warmB = new THREE.Color(0xffb866);
+const _warmT = new THREE.Color();
 let emote = 0;
 let joined = false;
 let selfId = 0;
@@ -619,7 +641,7 @@ function onCandleTap(slot) {
     if (mySlot >= 0) { ui.toast('촛불은 한 개만 켤 수 있어요.'); return; }
     ui.openCandle({ mode: 'new', slot, text: '' });
   } else if (slot === mySlot) {
-    ui.openCandle({ mode: 'mine', slot, text: candles.textOf(slot) });
+    ui.openCandle({ mode: 'mine', slot, text: candles.textOf(slot), n: amenN.get(slot) || 0 });
   } else {
     candles.expand(candles.expandedSlot === slot ? -1 : slot); // 다른 사람의 기도문 펼치기/접기
   }
@@ -649,6 +671,22 @@ const ui = createUI({
   onLight: (slot, text) => net.sendJSON({ t: 'light', s: slot, text }),
   onSnuff: (slot) => net.sendJSON({ t: 'snuff', s: slot }),
   onMusic: () => toggleMusic(),
+  onAmen: () => { // 펼쳐 둔 다른 분의 촛불 기도에 '함께 기도해요'
+    const s = candles.expandedSlot;
+    if (s < 0 || s === mySlot || !candles.isLit(s)) return;
+    net.sendJSON({ t: 'amen', s });
+  },
+  onGoWindow: (i) => { // 오늘의 창 앞으로 걸어가서 창 쪽을 바라봄
+    const sp = windowSpot(i);
+    cancelAuto();
+    const go = () => {
+      tapTarget = clampToCathedral(new THREE.Vector3(sp.x, 0, sp.z));
+      pendingCandle = -1;
+      pendingLook = { lx: sp.lx, lz: sp.lz };
+      pendingLookAt = performance.now();
+    };
+    if (seat) standUp(go); else go();
+  },
   onSettings: (s) => { remote.setHiddenAll(s.hideOthers); remote.setLabels(s.labels); },
 });
 myName = ui.initialName;
@@ -667,7 +705,7 @@ function handleMass(m, announce) {
       ui.showAnnounce({
         size: 'big', ms: 10000,
         title: `🔔 ${m.name} 시간입니다`,
-        lines: ['잠시 하던 일을 멈추고,', '모두 자리에 앉아 또는 선 자리에서', '함께 기도합시다.'],
+        lines: ['잠시 하던 일을 멈추고,', '모두 자리에 앉아 또는 선 자리에서', '함께 기도합시다.', `오늘의 지향 · ${todayIntention()}`],
       });
     } else if (!key && massKey) { // 기도 끝
       playBell(2);
@@ -678,6 +716,7 @@ function handleMass(m, announce) {
       });
     }
   }
+  if (key !== massKey) { massSec = 0; massMarked = false; }
   massKey = key;
   if (key) massName = m.name;
 }
@@ -710,12 +749,21 @@ net.on('welcome', (m) => {
   remote.clear();
   m.players.forEach((p) => remote.add(p));
   candles.setAll(m.candles);
+  amenN.clear(); amened.clear();
+  m.candles.forEach((c) => amenN.set(c.s, c.n || 0));
+  (m.amened || []).forEach((s) => amened.add(s));
+  amenDirty = true;
+  prayCount = m.stat?.pray || 0;
   mySlot = Number.isInteger(m.mine) ? m.mine : -1;
   handleMass(m.mass, false); // 기도 도중에 들어와도 종소리·안내는 없음
   ui.setMass(m.mass);
   ui.setStat(m.stat);
   ui.setServerTime(m.serverTime);
   ui.onJoined();
+  hist.markVisit();
+  hist.setAmenTotal(m.amenTotal || 0);
+  const adv = adventInfo();
+  if (adv && hist.once('advent')) ui.toast(`${adv.name}이에요. 성당 가운데 대림초 ${adv.week}개가 켜져 있어요.`);
   lastSent = { x: 1e9, z: 1e9, ry: 1e9, st: -1 }; // 재접속 후에도 현재 위치를 다시 알림
 });
 net.on('disconnected', () => { joined = false; });
@@ -731,11 +779,24 @@ net.on('profile', (m) => {
 });
 net.on('left', (m) => remote.remove(m.id));
 net.on('snap', (s) => remote.applySnapshot(s));
-net.on('candle', (m) => candles.set(m.s, m.text));
-net.on('candleOff', (m) => { candles.set(m.s, null); if (m.s === mySlot) mySlot = -1; });
-net.on('mine', (m) => { mySlot = m.s; });
+net.on('candle', (m) => { candles.set(m.s, m.text); amenN.set(m.s, m.n || 0); if (!m.n) amened.delete(m.s); amenDirty = true; });
+net.on('candleOff', (m) => { candles.set(m.s, null); if (m.s === mySlot) mySlot = -1; amenN.delete(m.s); amened.delete(m.s); amenDirty = true; });
+net.on('mine', (m) => {
+  mySlot = m.s;
+  if (m.s >= 0) { hist.recordCandle(m.s, candles.textOf(m.s)); hist.markPrayer('c'); } // 촛불을 켜거나 고친 날은 기도한 날
+});
+net.on('amen', (m) => { amenN.set(m.s, m.n); amenDirty = true; });
+net.on('amenOk', (m) => { // 내가 누른 '함께 기도해요'가 받아들여짐
+  amened.add(m.s); amenDirty = true;
+  if (!m.again) { hist.markPrayer('a'); ui.toast('함께 기도했어요 🙏'); }
+});
+net.on('amenNote', (m) => { // 누군가 내 촛불 기도에 함께함
+  hist.setCandleAmen(m.s, m.n);
+  hist.setAmenTotal(m.total);
+  ui.toast(`누군가 내 기도에 함께했어요 🙏 (지금까지 ${m.n}명)`);
+});
 net.on('mass', (m) => { handleMass(m.m, true); ui.setMass(m.m); });
-net.on('stat', (m) => ui.setStat({ n: m.n, level: m.level }));
+net.on('stat', (m) => { prayCount = m.pray || 0; ui.setStat({ n: m.n, level: m.level, pray: prayCount }); });
 net.on('notice', (m) => ui.toast(m.msg));
 net.on('care', (m) => ui.showCare(m.msg));
 net.on('full', (m) => {
@@ -778,6 +839,14 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.getElapsedTime();
+
+  advent.update(t);
+  // 함께 기도하는 사람이 많을수록(최대 12명) 제단 쪽 조명이 따뜻하고 밝아짐
+  const warm = Math.min(prayCount, 12);
+  const kw = Math.min(1, dt * 0.8);
+  apseLight.intensity += (40 + warm * 3 - apseLight.intensity) * kw;
+  ambientLight.intensity += (0.85 + warm * 0.012 - ambientLight.intensity) * kw;
+  apseLight.color.lerp(_warmT.copy(_warmA).lerp(_warmB, warm / 12), kw);
 
   flames.forEach((f, idx) => {
     f.scale.y = 1 + Math.sin(t * 9 + idx * 2) * 0.15;
@@ -907,6 +976,22 @@ function animate() {
   if (selfBubble) selfBubble.position.y = SELF_LABEL_Y - kidAvatar.position.y;
   if (selfLabel) selfLabel.position.y = SELF_LABEL_Y - kidAvatar.position.y; // 이름표는 몸 높이 변화와 무관하게 고정
 
+  // 기도 기록: 기도 동작 10초 이상 / 정해진 기도 시간에 1분 이상 함께 / 펼친 촛불 기도문에 '함께 기도해요' 버튼
+  if (emote === STATE.PRAY || emote === STATE.SIT_PRAY) {
+    prayHold += dt;
+    if (prayHold >= 10 && !prayMarked) { prayMarked = true; hist.markPrayer('p'); }
+  } else { prayHold = 0; prayMarked = false; }
+  if (joined && massKey) {
+    massSec += dt;
+    if (massSec >= 60 && !massMarked) { massMarked = true; hist.markPrayer('m'); }
+  }
+  const exS = candles.expandedSlot;
+  const amenSlot = exS >= 0 && exS !== mySlot && candles.isLit(exS) ? exS : -1;
+  if (amenSlot !== amenShownSlot || amenDirty) {
+    amenShownSlot = amenSlot; amenDirty = false;
+    ui.showAmen(amenSlot >= 0 ? { n: amenN.get(amenSlot) || 0, done: amened.has(amenSlot) } : null);
+  }
+
   netTick(dt, isMoving);
 
   const frameDeltaX = kidAvatar.position.x - prevAvatarPos.x;
@@ -919,6 +1004,18 @@ function animate() {
   controls.target.z += frameDeltaZ;
   controls.target.y = AVATAR_PIVOT_Y + gy; // 걸을 때 몸이 오르내려도 카메라는 흔들리지 않게 고정
   prevAvatarPos.copy(kidAvatar.position);
+
+  if (pendingLook) { // 창 앞에 도착하면 창 쪽으로 몸과 카메라를 돌림 (위쪽은 화면을 드래그해서 올려다보세요)
+    if (performance.now() - pendingLookAt > 25000) pendingLook = null;
+    else if (!tapTarget && !isMoving && !autoPath) {
+      const len = Math.hypot(pendingLook.lx, pendingLook.lz) || 1;
+      const dx = pendingLook.lx / len;
+      const dz = pendingLook.lz / len;
+      kidAvatar.rotation.y = Math.atan2(dx, dz);
+      camera.position.set(kidAvatar.position.x - dx * 4.6, gy + 2.0, kidAvatar.position.z - dz * 4.6);
+      pendingLook = null;
+    }
+  }
 
   controls.update();
 

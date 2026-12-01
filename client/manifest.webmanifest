@@ -1,0 +1,16 @@
+{
+  "name": "가상 성당",
+  "short_name": "가상 성당",
+  "description": "같은 시각에 함께 앉아 기도하는 조용한 3D 성당",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14100e",
+  "theme_color": "#14100e",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

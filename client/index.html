@@ -11,6 +11,40 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="가상 성당" />
   <link rel="stylesheet" href="./style.css" />
+  <script>
+    // 시작에 실패하면 화면 아래에 이유를 보여 줍니다 (정상이면 아무것도 나오지 않음)
+    (function () {
+      var box;
+      function show(msg) {
+        if (!box) {
+          box = document.createElement('pre');
+          box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;max-height:45vh;overflow:auto;z-index:99;background:rgba(40,10,10,.92);color:#ffd9d9;font:12px/1.5 monospace;padding:10px;border-radius:8px;white-space:pre-wrap;user-select:text;-webkit-user-select:text';
+          document.body.appendChild(box);
+        }
+        box.textContent += msg + '\n';
+      }
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t !== window && (t.src || t.href)) show('불러오기 실패: ' + (t.src || t.href));
+        else show('오류: ' + (e.message || e.error) + (e.filename ? '\n  (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) { show('오류: ' + ((e.reason && e.reason.message) || e.reason)); });
+      var FILES = ['app.js', 'ui.js', 'avatar.js', 'avatarLite.js', 'fabric.js', 'hairParts.js', 'pose.js', 'remotePlayers.js', 'candles.js', 'candleParts.js',
+        'advent.js', 'history.js', 'liturgy.js', 'card.js', 'reminder.js', 'looks.js', 'glass.js', 'cathedral.js', 'textures.js', 'world.js', 'net.js', 'config.js',
+        'shared/protocol.js', 'style.css', 'manifest.webmanifest', 'sw.js', 'icon-180.png'];
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (window.__booted) return;
+          Promise.all(FILES.map(function (f) {
+            return fetch('./' + f, { method: 'GET', cache: 'no-store' }).then(function (r) { return r.ok ? null : f + ' (' + r.status + ')'; }).catch(function () { return f + ' (연결 실패)'; });
+          })).then(function (res) {
+            var bad = res.filter(Boolean);
+            show(bad.length ? '서버에 없는 파일:\n  ' + bad.join('\n  ') : '필요한 파일은 모두 있어요. 위의 오류 문구를 알려 주세요.');
+          });
+        }, 5000);
+      });
+    })();
+  </script>
   <script type="importmap">
   {
     "imports": {

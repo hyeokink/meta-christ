@@ -59,7 +59,8 @@ const { group: cathedralGroup, flames, cushions } = createCathedral();
 scene.add(cathedralGroup);
 
 // 대림 화환: 대림 시기에만 보이고, 주일마다 초가 하나씩 켜짐 (날짜는 liturgy.js)
-const advent = createAdvent(scene);
+let advent = { update() {}, refresh() {} }; // 화환을 못 만들어도 성당은 열리도록 (선택 장식)
+try { advent = createAdvent(scene); } catch (e) { console.warn('[advent] 화환을 만들지 못했어요:', e); }
 setInterval(() => advent.refresh(), 60_000);
 
 // 내 아바타: 저장된 '모습(look)'으로 만듦. 모습이 바뀌면 rebuildAvatar 로 새로 만들고 이전 것은 해제함
@@ -805,6 +806,7 @@ net.on('full', (m) => {
     : '성당이 가득 찼어요. 잠시 뒤에 다시 와 주세요.', startConnect);
 });
 startConnect();
+window.__booted = true; // index.html 의 진단 화면용: 여기까지 왔으면 시작에 성공한 것
 
 // 움직임이 있을 때만, 서버가 알려 준 주기(tickHz)로 위치를 보냄
 function netTick(dt, isMoving) {

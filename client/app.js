@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CATHEDRAL_BOUNDS, createCathedral } from './cathedral.js';
-import { createAvatar, disposeAvatar } from './avatar.js?v=10';
+import { createAvatar, disposeAvatar } from './avatar.js?v=11';
 import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleStands } from './candles.js';
@@ -23,12 +23,21 @@ scene.fog = new THREE.Fog(0x14100e, 50, 140);
 const isPortrait = window.innerHeight > window.innerWidth;
 const camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, window.innerWidth / window.innerHeight, 0.1, 280);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
 // 휴대폰은 화면 픽셀이 매우 촘촘해서 2배로 그리면 그리는 양이 4배가 됨 → 1.5 까지만 (메모리·발열 절약)
 const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarsePointer ? 1.5 : 2));
+const MAX_RATIO = Math.min(window.devicePixelRatio, coarsePointer ? 1.5 : 2);
+const MIN_RATIO = Math.min(MAX_RATIO, 0.8);
+let pixelRatio = MAX_RATIO; // 화면이 느려지면 자동으로 낮췄다가 여유가 생기면 되돌림 (아래 trackPerf)
+// 픽셀이 매우 촘촘한 화면(비율 1.75 이상)은 계단 현상이 눈에 잘 안 띄므로 안티앨리어싱을 끔 (GPU 부담이 큼)
+const renderer = new THREE.WebGLRenderer({ antialias: MAX_RATIO < 1.75, powerPreference: 'high-performance' });
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
+function setPixelRatio(r) {
+  pixelRatio = r;
+  renderer.setPixelRatio(r);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -57,6 +66,13 @@ scene.add(apseLight);
 // 3. 성당 및 아바타 생성
 const { group: cathedralGroup, flames, cushions } = createCathedral();
 scene.add(cathedralGroup);
+// 움직이지 않는 성당 모델은 매 프레임 행렬을 다시 계산하지 않음 (불꽃만 계속 갱신)
+{
+  const live = new Set();
+  flames.forEach((f) => f.traverse((o) => live.add(o)));
+  cathedralGroup.updateMatrixWorld(true);
+  cathedralGroup.traverse((o) => { if (!live.has(o)) o.matrixAutoUpdate = false; });
+}
 
 // 대림 화환: 대림 시기에만 보이고, 주일마다 초가 하나씩 켜짐 (날짜는 liturgy.js)
 let advent = { update() {}, refresh() {} }; // 화환을 못 만들어도 성당은 열리도록 (선택 장식)
@@ -747,6 +763,7 @@ net.on('welcome', (m) => {
   selfId = m.id;
   sendHz = m.cfg.tickHz;
   remote.visibleCap = m.cfg.visibleCap;
+  remoteCapMax = m.cfg.visibleCap;
   remote.clear();
   m.players.forEach((p) => remote.add(p));
   candles.setAll(m.candles);
@@ -837,9 +854,43 @@ const moveSpeed = 4.6; // shared/protocol.js 의 MAX_SPEED 와 같은 값
 let walkCycle = 0;
 let lastStepCount = 0;
 
-function animate() {
+// ── 화면이 느려지면 자동으로 가볍게 (그래픽 영향이 적은 순서: 해상도 → 멀리 있는 사람 수) / 여유가 생기면 천천히 되돌림 ──
+let remoteCapMax = 60;
+let perfAcc = 0;
+let perfFrames = 0;
+let perfGood = 0;
+let lastDropAt = 0;
+function trackPerf(rawDt) {
+  if (document.hidden || rawDt > 0.5) { perfAcc = 0; perfFrames = 0; return; } // 탭을 돌아왔을 때 등은 무시
+  perfAcc += rawDt; perfFrames++;
+  if (perfAcc < 2) return;
+  const fps = perfFrames / perfAcc;
+  perfAcc = 0; perfFrames = 0;
+  const now = performance.now();
+  if (fps < 40) {
+    perfGood = 0; lastDropAt = now;
+    if (pixelRatio > MIN_RATIO + 0.01) setPixelRatio(Math.max(MIN_RATIO, pixelRatio - 0.25));
+    else if (remote.visibleCap > 16) remote.visibleCap = Math.max(16, remote.visibleCap - 8);
+  } else if (fps > 54 && now - lastDropAt > 45000) { // 낮춘 뒤 45초는 그대로 둬서 해상도가 오락가락하지 않게
+    if (++perfGood >= 4) {
+      perfGood = 0;
+      if (remote.visibleCap < remoteCapMax) remote.visibleCap = Math.min(remoteCapMax, remote.visibleCap + 8);
+      else if (pixelRatio < MAX_RATIO - 0.01) setPixelRatio(Math.min(MAX_RATIO, pixelRatio + 0.25));
+    }
+  } else perfGood = 0;
+}
+
+// 화면 주사율이 높아도(120/144Hz) 초당 60번까지만 계산·그림: 부하가 절반 이하로 줄고 눈에는 차이가 거의 없음
+const FRAME_MS = 1000 / 60;
+let nextFrameTs = 0;
+
+function animate(ts = performance.now()) {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  if (ts < nextFrameTs - 1) return;
+  nextFrameTs = Math.max(nextFrameTs + FRAME_MS, ts - 8);
+  const rawDt = clock.getDelta();
+  trackPerf(rawDt);
+  const dt = Math.min(rawDt, 0.05);
   const t = clock.getElapsedTime();
 
   advent.update(t);

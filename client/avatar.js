@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fabricMat, scaleUV } from './fabric.js';
 import { taperedTube, spikyHairSet, brimGeometry, bowGeometries } from './hairParts.js';
 
-const DEFAULT_CONFIG = {
+export const DEFAULT_CONFIG = {
   "headScale": 1,
   "headRoundness": 0.96,
   "headWidth": 0.66,
@@ -137,7 +137,7 @@ function eval5PointScale(t, sTop, sUpMid, sMid, sLowMid, sBot) {
   return Math.max(0.15, catmullRom(pts[Math.max(0, idx - 1)], pts[idx], pts[Math.min(4, idx + 1)], pts[Math.min(4, idx + 2)], localT));
 }
 
-function evalLoftedPoint(theta, phi, params, offset = 0) {
+export function evalLoftedPoint(theta, phi, params, offset = 0) {
   const { w, h, d, roundness, topS, upMidS, midS, lowMidS, botS } = params;
   const sinPhi = Math.sin(phi), cosPhi = Math.cos(phi);
   const sx = sinPhi * Math.sin(theta), sy = cosPhi, sz = sinPhi * Math.cos(theta);
@@ -153,7 +153,7 @@ function evalLoftedPoint(theta, phi, params, offset = 0) {
   return new THREE.Vector3(px + (px / len) * offset, py + (py / len) * offset, pz + (pz / len) * offset);
 }
 
-function createLoftedPatchGeometry(thetaCenter, thetaSpan, phiStart, phiLength, params, offset = 0, thetaSegs = 36, phiSegs = 24) {
+export function createLoftedPatchGeometry(thetaCenter, thetaSpan, phiStart, phiLength, params, offset = 0, thetaSegs = 36, phiSegs = 24) {
   const positions = [], uvs = [], indices = [];
   for (let iy = 0; iy <= phiSegs; iy++) {
     const v = iy / phiSegs, phi = phiStart + v * phiLength;
@@ -179,7 +179,7 @@ function createLoftedPatchGeometry(thetaCenter, thetaSpan, phiStart, phiLength, 
   return geo;
 }
 
-function createThickLoftedPatchGeometry(thetaCenter, thetaSpan, phiStart, phiLength, params, innerOffset, thickness, thetaSegs = 32, phiSegs = 14) {
+export function createThickLoftedPatchGeometry(thetaCenter, thetaSpan, phiStart, phiLength, params, innerOffset, thickness, thetaSegs = 32, phiSegs = 14, single = false) {
   const outerOffset = innerOffset + Math.max(0.002, thickness);
   const positions = [], uvs = [], indices = [];
   const rowStride = thetaSegs + 1, gridCount = rowStride * (phiSegs + 1);
@@ -199,18 +199,19 @@ function createThickLoftedPatchGeometry(thetaCenter, thetaSpan, phiStart, phiLen
     for (let ix = 0; ix < thetaSegs; ix++) {
       const a = iy * rowStride + ix, b = a + 1, c = (iy + 1) * rowStride + ix, d = c + 1;
       indices.push(a, c, b, b, c, d);
+      if (single) continue;
       const ia = gridCount + a, ib = gridCount + b, ic = gridCount + c, id = gridCount + d;
       indices.push(ia, ib, ic, ib, id, ic);
     }
   }
   const botRow = phiSegs * rowStride;
-  for (let ix = 0; ix < thetaSegs; ix++) {
+  for (let ix = 0; ix < thetaSegs && !single; ix++) {
     const o1 = botRow + ix, o2 = o1 + 1, i1 = gridCount + o1, i2 = gridCount + o2;
     indices.push(o1, i1, o2, o2, i1, i2);
     const to1 = ix, to2 = ix + 1, ti1 = gridCount + to1, ti2 = gridCount + to2;
     indices.push(to1, to2, ti1, to2, ti2, ti1);
   }
-  for (let iy = 0; iy < phiSegs; iy++) {
+  for (let iy = 0; iy < phiSegs && !single; iy++) {
     const lo1 = iy * rowStride, lo2 = (iy + 1) * rowStride, li1 = gridCount + lo1, li2 = gridCount + lo2;
     indices.push(lo1, li1, lo2, lo2, li1, li2);
     const ro1 = iy * rowStride + thetaSegs, ro2 = (iy + 1) * rowStride + thetaSegs, ri1 = gridCount + ro1, ri2 = gridCount + ro2;
@@ -224,9 +225,9 @@ function createThickLoftedPatchGeometry(thetaCenter, thetaSpan, phiStart, phiLen
   return geo;
 }
 
-function createThickFrontBangGeometry(params, innerOffset, thickness, bangStyle, bangLength, bangSlits, bangGap, bangAsym) {
+export function createThickFrontBangGeometry(params, innerOffset, thickness, bangStyle, bangLength, bangSlits, bangGap, bangAsym, q = 1, single = false) {
   const N = Math.max(1, Math.min(20, Math.round(bangSlits)));
-  const thetaSegs = Math.max(120, N * 16), phiSegs = 14;
+  const thetaSegs = Math.max(q < 1 ? 48 : 120, Math.round(Math.max(120, N * 16) * q)), phiSegs = Math.max(6, Math.round(14 * q));
   const thetaSpan = Math.PI * 0.86, phiStart = Math.PI * 0.14, phiTop = Math.PI * 0.20, phiBottom = Math.PI * Math.max(0.22, bangLength);
   const gapRatio = Math.max(0, Math.min(1, bangGap / 100));
   const outerOffset = innerOffset + Math.max(0.002, thickness);
@@ -265,16 +266,17 @@ function createThickFrontBangGeometry(params, innerOffset, thickness, bangStyle,
     for (let ix = 0; ix < thetaSegs; ix++) {
       const a = iy * rowStride + ix, b = a + 1, c = (iy + 1) * rowStride + ix, d = c + 1;
       indices.push(a, c, b, b, c, d);
+      if (single) continue;
       const ia = gridCount + a, ib = gridCount + b, ic = gridCount + c, id = gridCount + d;
       indices.push(ia, ib, ic, ib, id, ic);
     }
   }
   const botRow = phiSegs * rowStride;
-  for (let ix = 0; ix < thetaSegs; ix++) {
+  for (let ix = 0; ix < thetaSegs && !single; ix++) {
     const o1 = botRow + ix, o2 = o1 + 1, i1 = gridCount + o1, i2 = gridCount + o2;
     indices.push(o1, i1, o2, o2, i1, i2);
   }
-  for (let iy = 0; iy < phiSegs; iy++) {
+  for (let iy = 0; iy < phiSegs && !single; iy++) {
     const lo1 = iy * rowStride, lo2 = (iy + 1) * rowStride, li1 = gridCount + lo1, li2 = gridCount + lo2;
     indices.push(lo1, li1, lo2, lo2, li1, li2);
     const ro1 = iy * rowStride + thetaSegs, ro2 = (iy + 1) * rowStride + thetaSegs, ri1 = gridCount + ro1, ri2 = gridCount + ro2;
@@ -306,7 +308,7 @@ function createHairStripeTexture(baseColor, stripeColor, stripeCount) {
   return tex;
 }
 
-function createSkirtGeometry(length, topW, midW, botW, pleats, roundness, depthRatio = 0.85, radialSegs = 36, heightSegs = 14) {
+export function createSkirtGeometry(length, topW, midW, botW, pleats, roundness, depthRatio = 0.85, radialSegs = 36, heightSegs = 14) {
   const positions = [], uvs = [], indices = [];
   for (let iy = 0; iy <= heightSegs; iy++) {
     const v = iy / heightSegs, t = 1 - 2 * v;
@@ -338,7 +340,7 @@ function createSkirtGeometry(length, topW, midW, botW, pleats, roundness, depthR
 }
 
 
-function createShirtGeometry(torsoParams, shirtWidthScale, shirtLengthScale, radialSegs = 28, heightSegs = 18) {
+export function createShirtGeometry(torsoParams, shirtWidthScale, shirtLengthScale, radialSegs = 28, heightSegs = 18) {
   const { w, h, d, roundness, topS, upMidS, midS, lowMidS, botS } = torsoParams;
   const shirtH = h * Math.max(0.05, shirtLengthScale);
   const topY = h * 0.5 + 0.008;
@@ -383,7 +385,7 @@ function createShirtGeometry(torsoParams, shirtWidthScale, shirtLengthScale, rad
   return geo;
 }
 
-function createRoundedSleeveGeometry(rTop, rBot, length, radialSegs = 16) {
+export function createRoundedSleeveGeometry(rTop, rBot, length, radialSegs = 16) {
   const pts = [];
   const capH = Math.min(length * 0.45, rTop * 0.85), shaftTopY = -capH;
   pts.push(new THREE.Vector2(0, -length), new THREE.Vector2(rBot, -length), new THREE.Vector2(rTop, shaftTopY));

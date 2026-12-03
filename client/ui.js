@@ -390,10 +390,11 @@ export function createUI(cb) {
       h('div', { class: 'compose' },
         h('button', { type: 'button', class: 'primary', onclick: () => shareCard(canvas, toast) }, '공유하기'),
         h('button', { type: 'button', onclick: () => { downloadCard(canvas); toast('이미지를 저장했어요.'); } }, '저장'),
-        h('button', { type: 'button', onclick: () => { cardDlg.hidden = true; } }, '닫기'))));
+        h('button', { type: 'button', onclick: closeCard }, '닫기'))));
     cardDlg.hidden = false;
   }
-  cardDlg.addEventListener('pointerdown', (e) => { if (e.target === cardDlg) cardDlg.hidden = true; });
+  function closeCard() { cardDlg.hidden = true; cardDlg.replaceChildren(); } // 닫으면 큰 미리보기 이미지를 메모리에서 내려놓음
+  cardDlg.addEventListener('pointerdown', (e) => { if (e.target === cardDlg) closeCard(); });
 
   // ── 다른 분의 기도에 '함께 기도해요' (촛불 기도문을 펼쳤을 때만 보임) ──
   const amenBtn = h('button', { type: 'button', id: 'amen-btn', hidden: true, onclick: () => cb.onAmen?.() });

@@ -32,7 +32,8 @@ export const DEFAULT_NAMES = [
   '조용한 신자', '신실한 신자', '신자', '평온한 신자', '따뜻한 신자',
   '겸손한 신자', '감사하는 신자', '기도하는 신자', '고요한 순례자', '길 위의 순례자',
 ];
-export const OP = { MOVE: 1, SNAP: 2 };
+// SNAP: 옛 형식(8바이트/명). SNAP2: 위치마다 '서버가 받은 지 몇 ms 됐는지(age)'와 서버 시각을 함께 보내서, 받는 쪽이 도착이 몰려도 정확한 간격으로 부드럽게 이어 그릴 수 있음
+export const OP = { MOVE: 1, SNAP: 2, SNAP2: 3 };
 
 const Q = 100; // 좌표 0.01 단위 (Int16)
 const TAU = Math.PI * 2;
@@ -61,11 +62,12 @@ export function decodeMove(v) {
   };
 }
 
-// 서버 → 클라이언트: 헤더 5바이트 + 갱신 8바이트/명 + 숨김 2바이트/명
-export function encodeSnapshot(updates, hides) {
-  const b = new ArrayBuffer(5 + updates.length * 8 + hides.length * 2);
+// 서버 → 클라이언트 (SNAP2): 헤더 5바이트 + 갱신 9바이트/명(id, x, z, 각도, 상태, age) + 숨김 2바이트/명 + 서버 시각 2바이트(ms, 65536 에서 한 바퀴)
+// age: 그 위치를 서버가 받은 뒤 이 패킷을 보내기까지 걸린 ms (0~255). updates 항목에 lastMoveAt(ms)이 있으면 계산해 넣음
+export function encodeSnapshot(updates, hides, now = Date.now()) {
+  const b = new ArrayBuffer(5 + updates.length * 9 + hides.length * 2 + 2);
   const v = new DataView(b);
-  v.setUint8(0, OP.SNAP);
+  v.setUint8(0, OP.SNAP2);
   v.setUint16(1, updates.length);
   v.setUint16(3, hides.length);
   let o = 5;
@@ -75,18 +77,23 @@ export function encodeSnapshot(updates, hides) {
     v.setInt16(o + 4, Math.round(u.z * Q));
     v.setUint8(o + 6, angleToByte(u.ry));
     v.setUint8(o + 7, u.st);
-    o += 8;
+    v.setUint8(o + 8, u.lastMoveAt ? Math.min(255, Math.max(0, now - u.lastMoveAt)) : 0);
+    o += 9;
   }
   for (const id of hides) {
     v.setUint16(o, id);
     o += 2;
   }
+  v.setUint16(o, now & 0xffff);
   return b;
 }
 
+// 옛 형식(SNAP)과 새 형식(SNAP2) 모두 읽음. 옛 형식이면 age=0, ts=null
 export function decodeSnapshot(buf) {
   const v = new DataView(buf);
-  if (v.getUint8(0) !== OP.SNAP) return { updates: [], hides: [] };
+  const op = v.getUint8(0);
+  if (op !== OP.SNAP && op !== OP.SNAP2) return { updates: [], hides: [], ts: null };
+  const w = op === OP.SNAP2 ? 9 : 8;
   const nu = v.getUint16(1);
   const nh = v.getUint16(3);
   const updates = [];
@@ -99,12 +106,14 @@ export function decodeSnapshot(buf) {
       z: v.getInt16(o + 4) / Q,
       ry: byteToAngle(v.getUint8(o + 6)),
       st: v.getUint8(o + 7),
+      age: op === OP.SNAP2 ? v.getUint8(o + 8) : 0,
     });
-    o += 8;
+    o += w;
   }
   for (let i = 0; i < nh; i++) {
     hides.push(v.getUint16(o));
     o += 2;
   }
-  return { updates, hides };
+  const ts = op === OP.SNAP2 && o + 2 <= buf.byteLength ? v.getUint16(o) : null;
+  return { updates, hides, ts };
 }

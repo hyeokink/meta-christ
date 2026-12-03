@@ -92,6 +92,15 @@ bus.subscribe('global', (obj) => {
   for (const p of players.values()) send(p, s);
 });
 
+// 같은 내용을 여러 명에게 보낼 때: 한 번 만든 패킷을 그대로 보냄 (사람마다 새로 만들지 않음). 느린 연결이면 false
+function sendBuf(r, buf) {
+  if (r.ws.readyState !== 1) return true;
+  if (r.ws.bufferedAmount > 65536) return false;
+  r.ws.send(buf);
+  bw.bytes += buf.byteLength + 4;
+  return true;
+}
+
 function sendSnap(r, ups, hides) {
   if (r.ws.readyState !== 1) return true;
   if (r.ws.bufferedAmount > 65536) return false; // 느린 연결은 위치 패킷을 건너뜀
@@ -129,6 +138,19 @@ class Room {
     const movers = list.filter((p) => p.dirty);
     if (!movers.length && !list.some((p) => p.rescan)) return;
     const range2 = R2();
+
+    if (range2 === Infinity) { // 멀리 있는 사람도 모두 보이게(AOI 끔): 모두에게 같은 패킷이라 한 번만 인코딩해 같은 버퍼를 보냄
+      const shared = movers.length ? encodeSnapshot(movers, []) : null; // 자기 자신의 항목이 들어 있어도 클라이언트가 무시함
+      let full = null;
+      for (const r of list) {
+        if (r.rescan) { // 예전에 전송이 밀려서 놓친 사람: 모든 사람의 현재 위치를 다시 보냄
+          full ||= encodeSnapshot(list, []);
+          if (sendBuf(r, full)) r.rescan = false;
+        } else if (shared && !sendBuf(r, shared)) r.rescan = true;
+      }
+      for (const p of list) { p.dirty = false; p.moved = false; }
+      return;
+    }
 
     for (const r of list) {
       const ups = [];

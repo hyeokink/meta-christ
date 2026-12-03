@@ -9,10 +9,14 @@ const num = (k, d) => {
 const tier = env.TIER === 'paid' ? 'paid' : 'free';
 
 const PROFILES = {
-  // Render Free(0.1 CPU, 512MB, 월 5GB 전송)에 맞춘 보수적 값
-  free: { maxTotal: 100, maxPerRoom: 100, tickHz: 5, aoiRadius: 20, visibleCap: 24, bandwidthBudgetGB: 4.5 }, // visibleCap: 한 화면에 그리는 다른 사람 수 (많을수록 모바일이 느려짐)
+  // Render Free(0.1 CPU, 512MB, 월 5GB 전송)에 맞춘 보수적 값.
+  //  · aoiRadius 0: 거리와 상관없이 모든 접속자의 움직임을 보냄 (멀리 있는 사람도 보임). 모두에게 같은 패킷을 한 번만 만들어 보내므로 CPU 부담은 거의 없고,
+  //    전송량은 '움직이는 사람 수 × 받는 사람 수'에 비례하지만 대부분은 앉아 있어서 작음. 부족해지면 아래 대역폭 가드가 자동으로 줄임.
+  //  · tickHz 8: 초당 8번 위치 전송 (예전 5번). 받는 쪽이 보간해서 그리므로 8번이면 충분히 부드러움
+  //  · visibleCap: 한 화면에 그리는 다른 사람 수 (멀리 있는 사람은 합친 정지 모습으로 그려서 가벼움)
+  free: { maxTotal: 100, maxPerRoom: 100, tickHz: 8, aoiRadius: 0, visibleCap: 60, bandwidthBudgetGB: 4.5 },
   // Render Starter 이상 + 방 여러 개
-  paid: { maxTotal: 400, maxPerRoom: 80, tickHz: 10, aoiRadius: 0, visibleCap: 40, bandwidthBudgetGB: 0 },
+  paid: { maxTotal: 400, maxPerRoom: 80, tickHz: 10, aoiRadius: 0, visibleCap: 100, bandwidthBudgetGB: 0 },
 };
 const P = PROFILES[tier];
 

@@ -229,7 +229,7 @@ textarea {
   font-family: inherit; user-select: text; -webkit-user-select: text;
 }
 textarea::placeholder { color: rgba(255, 243, 209, 0.5); }
-.panel { max-width: calc(100vw - 84px); }
+.panel { max-width: calc(100vw - 140px); }
 
 /* 내 모습 꾸미기: 오른쪽 세로 패널 (왼쪽에서 아바타가 바뀌는 걸 볼 수 있게 폭을 좁게. 앱이 열리면 아바타를 왼쪽 영역 가운데로 옮겨 줌) */
 #look-dlg {
@@ -314,3 +314,28 @@ textarea::placeholder { color: rgba(255, 243, 209, 0.5); }
   font-size: 15px; font-weight: 600; background: rgba(24, 19, 16, 0.88); border: 1.5px solid rgba(255, 224, 138, 0.8);
 }
 #amen-btn:disabled { opacity: 0.7; }
+
+/* ───────── 성가 소리 버튼 · 뒷문 나가기 · 자리 비움 경고 · 나감 화면 ───────── */
+#vol-btn {
+  position: fixed; top: 14px; right: 66px; z-index: 18; width: 44px; height: 44px; padding: 0; border-radius: 12px;
+  background: rgba(24, 19, 16, 0.78); backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; color: #fff3d1;
+}
+#vol-btn.off { color: rgba(255, 243, 209, 0.55); }
+#vol-btn svg { display: block; }
+#exit-btn {
+  position: fixed; z-index: 17; transform: translate(-50%, -50%);
+  padding: 12px 22px; border-radius: 22px; font-size: 16px; font-weight: 700;
+  background: rgba(24, 19, 16, 0.9); border: 2px solid rgba(255, 224, 138, 0.9); color: #ffe9b8;
+  box-shadow: 0 0 24px rgba(255, 214, 140, 0.35);
+}
+#exit-btn.docked { left: 50%; top: auto; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); }
+#idle-warn {
+  position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 60;
+  width: min(420px, calc(100vw - 28px)); padding: 12px 14px; border-radius: 12px; text-align: center; font-size: 14px; line-height: 1.5;
+  background: rgba(60, 30, 20, 0.94); color: #fff3d1; border: 1px solid rgba(255, 190, 120, 0.6);
+}
+#exit-screen {
+  position: fixed; inset: 0; z-index: 100; background: #14100e;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}

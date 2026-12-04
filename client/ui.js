@@ -152,7 +152,7 @@ export function createUI(cb) {
     const adv = adventInfo();
     dailyBtn.textContent = adv ? `🕯 ${adv.name}` : '🕯 오늘';
   }
-  setInterval(renderStatus, 1000);
+  setInterval(() => { if (!document.hidden) renderStatus(); }, 1000); // 탭이 가려진 동안은 갱신하지 않음
 
   // ── 오른쪽 아래: 버튼 하나 → 부채꼴로 펼쳐지는 동작 (안녕·감사·기도) ──
   const FAN_R = 96;
@@ -405,13 +405,83 @@ export function createUI(cb) {
     amenBtn.textContent = `${info.done ? '🙏 함께 기도했어요' : '🙏 함께 기도해요'}${info.n ? ` · ${info.n}명` : ''}`;
   }
 
-  document.body.append(profileCard, lookDlg, candleDlg, fan, menuBtn, menuPanel, toasts, careBox, announce, dailyDlg, historyDlg, cardDlg, amenBtn);
+  // ── 성가 소리 크기 버튼 (메뉴 버튼 왼쪽): 누를 때마다 중간 → 크게 → 중간 → 끔 → 중간 … ──
+  const VOL_SEQ = ['mid', 'high', 'mid', 'off'];
+  const VOL_NAME = { mid: '중간', high: '크게', off: '끔' };
+  let volIdx = Number(store.get('volIdx', 0)) % VOL_SEQ.length;
+  if (!(volIdx >= 0)) volIdx = 0;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs) => { const e = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+  function speakerSvg(level) { // 삼각형(스피커) + 물결 무늬. 중간=물결 1개, 크게=물결 2개, 끔=가위표
+    const svg = svgEl('svg', { viewBox: '0 0 24 24', width: '24', height: '24', 'aria-hidden': 'true' });
+    svg.append(svgEl('path', { d: 'M3 9.5h3.6L12 5v14l-5.4-4.5H3z', fill: 'currentColor' }));
+    const line = { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' };
+    if (level === 'off') {
+      svg.append(svgEl('path', { ...line, d: 'M15.5 9.5l5 5M20.5 9.5l-5 5' }));
+    } else {
+      svg.append(svgEl('path', { ...line, d: 'M15.5 9.2a4 4 0 0 1 0 5.6' }));
+      if (level === 'high') svg.append(svgEl('path', { ...line, d: 'M18.4 6.4a8 8 0 0 1 0 11.2' }));
+    }
+    return svg;
+  }
+  const volBtn = h('button', { type: 'button', id: 'vol-btn', onclick: () => {
+    volIdx = (volIdx + 1) % VOL_SEQ.length;
+    store.set('volIdx', volIdx);
+    renderVol();
+    cb.onVolume?.(VOL_SEQ[volIdx]);
+  } });
+  function renderVol() {
+    const lv = VOL_SEQ[volIdx];
+    volBtn.replaceChildren(speakerSvg(lv));
+    volBtn.setAttribute('aria-label', `성가 소리 크기: ${VOL_NAME[lv]} (누르면 바뀜)`);
+    volBtn.classList.toggle('off', lv === 'off');
+  }
+  renderVol();
+
+  // ── 뒷문 '나가기' 버튼: 문에 바짝 다가가면 문 위치에(문이 화면 밖이면 화면 아래 가운데에) 나타남 ──
+  const exitBtn = h('button', { type: 'button', id: 'exit-btn', hidden: true, onclick: () => cb.onExit?.() }, '나가기');
+  let doorKey = '';
+  function showDoorExit(pos) {
+    if (!pos) { if (!exitBtn.hidden) exitBtn.hidden = true; doorKey = ''; return; }
+    const key = pos.docked ? 'dock' : `${Math.round(pos.x)},${Math.round(pos.y)}`;
+    if (key === doorKey && !exitBtn.hidden) return;
+    doorKey = key;
+    exitBtn.hidden = false;
+    exitBtn.classList.toggle('docked', !!pos.docked);
+    if (pos.docked) { exitBtn.style.left = ''; exitBtn.style.top = ''; } else { exitBtn.style.left = `${pos.x}px`; exitBtn.style.top = `${pos.y}px`; }
+  }
+
+  // ── 자리 비움 경고 / 나감 화면 ──
+  const idleBox = h('div', { id: 'idle-warn', hidden: true });
+  function showIdle(sec) {
+    idleBox.hidden = false;
+    idleBox.textContent = `곧 자리를 비운 것으로 보고 나가요 (${sec}초). 화면을 누르면 계속 머물 수 있어요.`;
+  }
+  function hideIdle() { idleBox.hidden = true; }
+  const exitScreen = h('div', { id: 'exit-screen', hidden: true });
+  function showExitScreen(reason) {
+    const idle = reason === 'idle';
+    exitScreen.replaceChildren(h('div', { class: 'join-card' },
+      h('h1', {}, idle ? '자리를 비워 나왔어요' : '성당에서 나왔어요'),
+      h('p', { class: 'sub' }, idle ? '3분 동안 움직임이 없어서 연결을 끊었어요. 언제든 다시 들어올 수 있어요.' : '오늘도 함께해 주셔서 감사합니다. 평안히 지내세요.'),
+      h('div', { class: 'compose' }, h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, '다시 들어가기')),
+      h('p', { class: 'hint' }, '이 창은 닫으셔도 돼요.')));
+    exitScreen.hidden = false;
+    exitBtn.hidden = true; idleBox.hidden = true; amenBtn.hidden = true; fan.hidden = true; menuPanel.hidden = true;
+  }
+
+  document.body.append(profileCard, lookDlg, candleDlg, fan, volBtn, menuBtn, menuPanel, toasts, careBox, announce, dailyDlg, historyDlg, cardDlg, amenBtn, exitBtn, idleBox, exitScreen);
   applySettings();
+  cb.onVolume?.(VOL_SEQ[volIdx]); // 저장해 둔 소리 크기를 처음에 적용
 
   return {
     settings,
     showAnnounce,
     showAmen,
+    showDoorExit,
+    showIdle,
+    hideIdle,
+    showExitScreen,
     openDaily,
     openHistory,
     openProfile,

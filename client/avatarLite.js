@@ -371,6 +371,7 @@ export function makeLabel(name) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
   s.scale.set(0.95, 0.238, 1);
   s.position.set(0, 1.78, 0);
+  s.userData.textW = Math.min(250, x.measureText(name).width); // 글자가 차지하는 가로 폭(그림 픽셀). 이름표를 눌렀는지 판단할 때 씀
   return s;
 }
 

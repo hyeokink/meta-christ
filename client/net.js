@@ -73,6 +73,14 @@ export class Net {
     setTimeout(() => { if (!this.closedByUs) this.open(); }, delay);
   }
 
+  // 성당에서 나감: 다시 접속하지 않고 연결을 끊음 (서버는 곧바로 자리를 비움)
+  leave() {
+    this.closedByUs = true;
+    clearInterval(this.hb);
+    try { this.ws?.close(1000, 'leave'); } catch { /* 무시 */ }
+    this.setState('closed');
+  }
+
   sendMove(x, z, ry, st) {
     if (this.ws && this.ws.readyState === 1) this.ws.send(encodeMove(x, z, ry, st));
   }

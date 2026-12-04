@@ -154,7 +154,7 @@ function ensureAudioCtx() {
     comp.connect(audioCtx.destination);
     sfxBus = gain;
   }
-  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); // suspended 뿐 아니라 interrupted(iOS) 도 다시 깨움
+  if (audioCtx.state !== 'running' && !document.hidden) audioCtx.resume().catch(() => {}); // suspended 뿐 아니라 interrupted(iOS) 도 다시 깨움 (탭이 가려진 동안은 깨우지 않음)
 }
 // 브라우저는 '사용자 입력' 안에서만 소리를 허용함. 입력이 있을 때마다 켜져 있는지 확인하고, 안 켜졌으면 다시 깨움.
 function unlockAudio() {
@@ -172,10 +172,16 @@ function unlockAudio() {
   }
 }
 ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach((ev) => window.addEventListener(ev, unlockAudio, { passive: true }));
-document.addEventListener('visibilitychange', () => { if (!document.hidden && audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); });
+// 탭이 가려지면(다른 탭·다른 앱·화면 끔) 소리를 멈추고, 돌아오면 이어서 재생
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {}); return; }
+  if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  noteActivity();
+});
 
 // 짧은 톤 하나: f0 → f1 로 미끄러지며 attack 후 감쇠
 function tone({ f0, f1 = f0, at = 0, dur = 0.1, vol = 0.05, type = 'sine' }) {
+  if (document.hidden) return; // 탭이 가려진 동안은 소리를 내지 않음
   try {
     ensureAudioCtx();
     const t0 = audioCtx.currentTime + at;
@@ -209,6 +215,7 @@ function playThanksSound(vol = 1) { // 감사: 부드럽게 내려가는 두 음
 
 // 낮고 긴 종소리: 서로 어긋난 배음 여러 개가 각자 다른 속도로 잦아듦. strikes 번, gap 초 간격으로 울림
 function playBell(strikes = 1, gap = 3.4) {
+  if (document.hidden) return;
   try {
     ensureAudioCtx();
     if (!audioCtx) return;
@@ -245,6 +252,9 @@ const HYMN = [
   { bass: 98.0, chord: [246.94, 293.66, 392.0, 493.88], mel: [587.33, 783.99, 587.33, 493.88] }, // G
   { bass: 65.41, chord: [261.63, 329.63, 392.0, 523.25], mel: [523.25, 659.25, 523.25, 392.0] }, // C
 ];
+// 성가 소리 크기 (오른쪽 위 소리 버튼): 중간 / 크게 / 끔
+const MUSIC_LEVELS = { mid: 0.7, high: 1.25, off: 0 };
+let musicLevel = MUSIC_LEVELS.mid;
 let musicOn = false;
 let musicBus = null;
 let musicTimer = null;
@@ -295,7 +305,7 @@ function startMusic() {
   }
   const master = audioCtx.createGain();
   master.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-  master.gain.linearRampToValueAtTime(0.7, audioCtx.currentTime + 1.5);
+  master.gain.linearRampToValueAtTime(musicLevel, audioCtx.currentTime + 1.5);
   const lp = audioCtx.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = 3000;
@@ -307,8 +317,9 @@ function startMusic() {
   wet.gain.value = 0.8;
   lp.connect(dry); dry.connect(master);
   lp.connect(conv); conv.connect(wet); wet.connect(master);
-  master.connect(audioCtx.destination);
-  musicBus = { master, input: lp };
+  const comp = audioCtx.createDynamicsCompressor(); // 크게 해도 소리가 깨지지 않게
+  master.connect(comp); comp.connect(audioCtx.destination);
+  musicBus = { master, input: lp, comp };
   musicOn = true;
   hymnNext = 0;
   scheduleHymn();
@@ -323,12 +334,22 @@ function stopMusic() {
     bus.master.gain.cancelScheduledValues(t);
     bus.master.gain.setValueAtTime(bus.master.gain.value, t);
     bus.master.gain.linearRampToValueAtTime(0.0001, t + 0.6);
-    setTimeout(() => { try { bus.master.disconnect(); } catch (e) {} }, 1200);
+    setTimeout(() => { try { bus.master.disconnect(); bus.comp?.disconnect(); } catch (e) {} }, 1200);
   }
+}
+function setMusicLevel(level) {
+  musicLevel = level;
+  if (!musicBus || !audioCtx) return;
+  const t = audioCtx.currentTime;
+  const g = musicBus.master.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(level, t + 0.25);
 }
 function toggleMusic() {
   if (musicOn) stopMusic(); else startMusic();
   ui.setMusic(musicOn);
+  if (musicOn && musicLevel === 0) ui.toast('성가 소리가 꺼져 있어요. 오른쪽 위 소리 버튼으로 켜 주세요.');
   if (musicOn) setTimeout(() => { if (audioCtx && audioCtx.state !== 'running') ui.toast('브라우저가 소리를 막고 있어요. 이 사이트의 소리 허용, 기기 음량, 무음 모드를 확인해 주세요.'); }, 900);
 }
 
@@ -439,7 +460,10 @@ function intersectFloor(clientX, clientY) {
 
 // 이름표는 손가락으로 누르기 작으므로, 화면에 투영한 위치 주변을 넉넉하게 눌림 영역으로 씀
 const labelWorld = new THREE.Vector3();
-function hitSelfLabel(clientX, clientY) {
+// 이름표 판정: 글자가 차지하는 영역에서 LABEL_HIT_INSET 만큼 '안쪽'을 눌러야 열림 (글자 바깥 빈 곳을 눌러도 열리던 것을 고침)
+const LABEL_HIT_INSET = 5; // 글자 가장자리에서 안쪽으로 들어와야 하는 거리 (이름표 그림 픽셀). 클수록 정확히 눌러야 함
+const LABEL_PX = 0.95 / 256; // 이름표 그림 1픽셀의 월드 길이
+function hitSelfLabel(clientX, clientY, slack = 0) {
   if (!selfLabel || !selfLabel.visible) return false;
   selfLabel.getWorldPosition(labelWorld);
   const dist = camera.position.distanceTo(labelWorld);
@@ -448,10 +472,12 @@ function hitSelfLabel(clientX, clientY) {
   const sx = (labelWorld.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-labelWorld.y * 0.5 + 0.5) * window.innerHeight;
   const ppu = window.innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-  // 이름표 그림 크기(가로 0.95 × 세로 0.238)만큼만 눌림 — 이름을 정확히 눌러야 열림
-  const halfW = 0.475 * ppu + 3;
-  const halfH = 0.119 * ppu + 3;
-  return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - sy) <= halfH;
+  const pxScale = LABEL_PX * ppu; // 그림 1픽셀이 화면에서 차지하는 크기
+  const tw = selfLabel.userData.textW || 100; // 글자 가로 폭(그림 픽셀)
+  const halfW = Math.max(10, (tw / 2 - LABEL_HIT_INSET) * pxScale) + slack; // 글자 폭의 절반 - 안쪽 여유 (화면에서 너무 작아지면 최소 10px)
+  const halfH = Math.max(6, (11 - LABEL_HIT_INSET * 0.6) * pxScale) + slack; // 글자 높이의 절반 - 안쪽 여유 (화면에서 너무 작아지면 최소 6px)
+  const cy = sy + 2 * pxScale; // 글자는 이름표 그림 가운데보다 2픽셀 아래에 그려져 있음
+  return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - cy) <= halfH;
 }
 
 // 촛대(기도) 또는 방석(앉기)을 눌렀는지
@@ -472,7 +498,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   if (moveDist < 10) {
     ensureAudioCtx();
-    if (hitSelfLabel(e.clientX, e.clientY)) { ui.openProfile(); return; }
+    if (hitSelfLabel(e.clientX, e.clientY, e.pointerType === 'touch' ? 4 : 0)) { ui.openProfile(); return; } // 손가락은 조금 더 넉넉하게
     const picked = pickTarget(e.clientX, e.clientY);
     if (picked) {
       if (picked.type === 'seat') onSeatTap(picked.id); else onCandleTap(picked.slot);
@@ -688,6 +714,8 @@ const ui = createUI({
   onLight: (slot, text) => net.sendJSON({ t: 'light', s: slot, text }),
   onSnuff: (slot) => net.sendJSON({ t: 'snuff', s: slot }),
   onMusic: () => toggleMusic(),
+  onVolume: (k) => setMusicLevel(MUSIC_LEVELS[k] ?? MUSIC_LEVELS.mid),
+  onExit: () => leaveCathedral('exit'),
   onAmen: () => { // 펼쳐 둔 다른 분의 촛불 기도에 '함께 기도해요'
     const s = candles.expandedSlot;
     if (s < 0 || s === mySlot || !candles.isLit(s)) return;
@@ -822,6 +850,52 @@ net.on('full', (m) => {
     ? '이번 달 방문이 많아 잠시 문을 닫았어요. 다음 달에 다시 만나요.'
     : '성당이 가득 찼어요. 잠시 뒤에 다시 와 주세요.', startConnect);
 });
+// ── 나가기: 연결을 끊고(서버는 곧바로 자리를 비움) 소리·화면 계산을 멈춘 뒤 '나왔어요' 화면을 보임 ──
+// 설치한 앱이나 스스로 연 창이면 창도 닫히고, 일반 탭은 브라우저 규칙상 스크립트로 못 닫아서 화면 안내로 대신함
+let exited = false;
+function leaveCathedral(reason) {
+  if (exited) return;
+  exited = true;
+  joined = false;
+  try { stopMusic(); } catch (e) { /* 무시 */ }
+  try { net.leave(); } catch (e) { /* 무시 */ }
+  try { audioCtx?.close(); } catch (e) { /* 무시 */ }
+  ui.showDoorExit(null);
+  ui.showExitScreen(reason);
+  setTimeout(() => { try { window.close(); } catch (e) { /* 무시 */ } }, 300);
+}
+
+// ── 자리 비움: 3분 동안 아무 입력(터치·클릭·마우스 이동·키·패드)도 없으면 자동으로 나감. 끝나기 30초 전부터 경고 ──
+const IDLE_MS = 3 * 60_000;
+const IDLE_WARN_MS = 30_000;
+let lastActive = Date.now();
+let idleWarnShown = false;
+function noteActivity() {
+  lastActive = Date.now();
+  if (idleWarnShown) { idleWarnShown = false; ui.hideIdle(); }
+}
+['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel'].forEach((ev) => window.addEventListener(ev, noteActivity, { passive: true, capture: true })); // capture: 이동 패드처럼 이벤트를 막는 곳에서도 감지
+setInterval(() => {
+  if (exited) return;
+  if (!joined) { lastActive = Date.now(); return; } // 접속 전·재접속 중에는 세지 않음
+  const idle = Date.now() - lastActive;
+  if (idle >= IDLE_MS) { leaveCathedral('idle'); return; }
+  if (idle >= IDLE_MS - IDLE_WARN_MS && !document.hidden) { idleWarnShown = true; ui.showIdle(Math.ceil((IDLE_MS - idle) / 1000)); }
+}, 1000);
+
+// ── 뒷문: 문에 바짝 다가가면 '나가기' 버튼이 문 위치에 나타남 ──
+const DOOR_Z = 31.9; // 뒷문 위치 (cathedral.js 의 문)
+const DOOR_NEAR_Z = 27.6; // 걸어갈 수 있는 맨 끝(z=29)에서 1.4m 안쪽부터 '바짝 붙었다'고 봄
+const DOOR_HALF_W = 3.6; // 문 폭(4.6m)보다 조금 넓게
+const _doorV = new THREE.Vector3();
+function updateDoorExit() {
+  const p = kidAvatar.position;
+  if (p.z < DOOR_NEAR_Z || Math.abs(p.x) > DOOR_HALF_W) { ui.showDoorExit(null); return; }
+  _doorV.set(0, 2.1, DOOR_Z).project(camera);
+  const onScreen = _doorV.z < 1 && Math.abs(_doorV.x) < 0.92 && Math.abs(_doorV.y) < 0.92;
+  ui.showDoorExit(onScreen ? { x: (_doorV.x * 0.5 + 0.5) * window.innerWidth, y: (-_doorV.y * 0.5 + 0.5) * window.innerHeight } : { docked: true }); // 문이 화면 밖이면 화면 아래 가운데에
+}
+
 startConnect();
 window.__booted = true; // index.html 의 진단 화면용: 여기까지 왔으면 시작에 성공한 것
 
@@ -885,7 +959,9 @@ const FRAME_MS = 1000 / 60;
 let nextFrameTs = 0;
 
 function animate(ts = performance.now()) {
+  if (exited) return; // 나갔으면 다음 프레임을 요청하지 않아 화면 계산이 완전히 멈춤
   requestAnimationFrame(animate);
+  if (document.hidden) return; // 탭이 가려졌으면 계산·그리기를 건너뜀 (브라우저도 보통 멈추지만, 멈추지 않는 경우까지 막음)
   if (ts < nextFrameTs - 1) return;
   nextFrameTs = Math.max(nextFrameTs + FRAME_MS, ts - 8);
   const rawDt = clock.getDelta();
@@ -1046,6 +1122,7 @@ function animate(ts = performance.now()) {
   }
 
   netTick(dt, isMoving);
+  updateDoorExit();
 
   const frameDeltaX = kidAvatar.position.x - prevAvatarPos.x;
   const frameDeltaZ = kidAvatar.position.z - prevAvatarPos.z;

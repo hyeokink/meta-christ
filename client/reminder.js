@@ -25,7 +25,7 @@ export function buildPrayerIcs(now = Date.now()) {
       `DTSTART:${utcStamp(start)}`,
       `DTEND:${utcStamp(end)}`,
       m.days ? 'RRULE:FREQ=WEEKLY;BYDAY=SU' : 'RRULE:FREQ=DAILY',
-      `SUMMARY:${esc(`가상 성당 ${m.name}`)}`,
+      `SUMMARY:${esc(`메타 성당 ${m.name}`)}`,
       `DESCRIPTION:${esc(`같은 시각에 함께 앉아 기도해요.\n${url}`)}`,
       `URL:${url}`,
       'BEGIN:VALARM', 'TRIGGER:-PT5M', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`곧 ${m.name} 시간이에요`)}`, 'END:VALARM',

@@ -356,23 +356,46 @@ function staticGeos(st) {
   return r;
 }
 
+// 이름표: 글자 크기에 맞춘 '모서리가 둥근 반투명 상자'. 상자 크기(캔버스 픽셀)는 userData.boxW/boxH 에 담아 둠 (이름표를 눌렀는지 판단할 때 씀)
+const LABEL_K = 0.95 / 256; // 이름표 그림 1픽셀의 월드 길이
 export function makeLabel(name) {
+  const FONT = (px) => `600 ${px}px -apple-system, "Noto Sans KR", sans-serif`;
+  const H = 56; const PADX = 20;
+  const probe = document.createElement('canvas').getContext('2d');
+  let size = 28;
+  probe.font = FONT(size);
+  let tw = probe.measureText(name).width;
+  while (tw > 280 && size > 16) { size -= 2; probe.font = FONT(size); tw = probe.measureText(name).width; } // 아주 긴 이름은 글자를 조금 줄임
+  const W = Math.round(Math.min(320, Math.max(88, tw + PADX * 2)));
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
+  c.width = W; c.height = H;
   const x = c.getContext('2d');
-  x.font = '600 28px -apple-system, "Noto Sans KR", sans-serif';
+  const [l0, t0, r0, b0, rad] = [2, 2, W - 2, H - 2, 14];
+  x.beginPath();
+  x.moveTo(l0 + rad, t0);
+  x.arcTo(r0, t0, r0, b0, rad); x.arcTo(r0, b0, l0, b0, rad); x.arcTo(l0, b0, l0, t0, rad); x.arcTo(l0, t0, r0, t0, rad);
+  x.closePath();
+  x.fillStyle = 'rgba(24,19,16,0.55)'; x.fill(); // 반투명
+  x.lineWidth = 2; x.strokeStyle = 'rgba(255,224,178,0.4)'; x.stroke();
+  x.font = FONT(size);
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.lineWidth = 6; x.strokeStyle = 'rgba(20,14,10,0.85)';
-  x.strokeText(name, 128, 34);
   x.fillStyle = '#fff3d1';
-  x.fillText(name, 128, 34);
+  x.fillText(name, W / 2, H / 2 + 1);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
-  s.scale.set(0.95, 0.238, 1);
+  s.scale.set(W * LABEL_K, H * LABEL_K, 1);
   s.position.set(0, 1.78, 0);
-  s.userData.textW = Math.min(250, x.measureText(name).width); // 글자가 차지하는 가로 폭(그림 픽셀). 이름표를 눌렀는지 판단할 때 씀
+  s.userData.boxW = W; s.userData.boxH = H;
   return s;
+}
+
+// 이름표(와 말풍선)가 놓일 높이. 머리 위에 솟은 것(비니의 방울, 뾰족 머리, 야구모자 단추)에 가리지 않도록 그만큼 올림
+export function labelYFor(lookRaw) {
+  const st = structureOf(normalizeLook(lookRaw));
+  if (st.hat === 'beanie' || (st.style === 'spiky' && !st.capHat)) return 1.96;
+  if (st.hat === 'cap') return 1.84;
+  return 1.78;
 }
 
 // 말풍선: 인사/감사 때 이름표 자리에 잠깐 뜸. 같은 문구는 재질(텍스처)을 모두가 공유합니다.
@@ -409,7 +432,7 @@ export function setBubble(group, text) {
   if (!b) {
     b = new THREE.Sprite(bubbleMat(text));
     b.scale.set(1.15, 0.29, 1);
-    b.position.set(0, 1.78, 0);
+    b.position.set(0, group.userData.labelY || 1.78, 0);
     b.renderOrder = 2;
     group.add(b);
     group.userData.bubble = b;
@@ -448,8 +471,10 @@ export function createLiteAvatar(lookRaw = [], name = '') {
     if (farRoot) farRoot.visible = on;
   }
 
+  const labelY = labelYFor(look);
+  group.userData.labelY = labelY;
   const label = name ? makeLabel(name) : null;
-  if (label) group.add(label);
+  if (label) { label.position.y = labelY; group.add(label); }
   return { group, parts: near.parts, label, setFar, get far() { return isFar; } };
 }
 

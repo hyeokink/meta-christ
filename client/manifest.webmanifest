@@ -1,6 +1,6 @@
 {
-  "name": "가상 성당",
-  "short_name": "가상 성당",
+  "name": "메타 성당",
+  "short_name": "메타 성당",
   "description": "같은 시각에 함께 앉아 기도하는 조용한 3D 성당",
   "lang": "ko",
   "start_url": "./",

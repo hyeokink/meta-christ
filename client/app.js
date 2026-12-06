@@ -6,7 +6,7 @@ import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleStands } from './candles.js';
 import { createUI } from './ui.js';
-import { makeLabel, setBubble } from './avatarLite.js';
+import { makeLabel, setBubble, labelYFor } from './avatarLite.js';
 import { SCARF_COLORS, HAIR_COLORS, TOP_COLORS, lookToConfig, structureKey, loadSavedLook, normalizeLook } from './looks.js';
 import { BOUNDS, STATE, clampToWorld } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
@@ -98,7 +98,7 @@ let selfLabel = null;
 let bubbleText = '';
 let bubbleUntil = 0; // 말풍선을 보이는 시각(ms)
 let bubbleShown = '';
-const SELF_LABEL_Y = 1.78;
+let SELF_LABEL_Y = labelYFor(loadSavedLook()); // 비니 방울 등에 가리지 않는 높이 (모습이 바뀌면 applyLook 에서 다시 계산)
 function setSelfLabel(name) {
   if (selfLabel) {
     kidAvatar.remove(selfLabel);
@@ -460,8 +460,8 @@ function intersectFloor(clientX, clientY) {
 
 // 이름표는 손가락으로 누르기 작으므로, 화면에 투영한 위치 주변을 넉넉하게 눌림 영역으로 씀
 const labelWorld = new THREE.Vector3();
-// 이름표 판정: 글자가 차지하는 영역에서 LABEL_HIT_INSET 만큼 '안쪽'을 눌러야 열림 (글자 바깥 빈 곳을 눌러도 열리던 것을 고침)
-const LABEL_HIT_INSET = 5; // 글자 가장자리에서 안쪽으로 들어와야 하는 거리 (이름표 그림 픽셀). 클수록 정확히 눌러야 함
+// 이름표 판정: 이름표 상자의 경계에서 LABEL_HIT_INSET 만큼 '안쪽'을 눌러야 열림
+const LABEL_HIT_INSET = 4; // 상자 가장자리에서 안쪽으로 들어와야 하는 거리 (이름표 그림 픽셀). 클수록 정확히 눌러야 함
 const LABEL_PX = 0.95 / 256; // 이름표 그림 1픽셀의 월드 길이
 function hitSelfLabel(clientX, clientY, slack = 0) {
   if (!selfLabel || !selfLabel.visible) return false;
@@ -473,11 +473,11 @@ function hitSelfLabel(clientX, clientY, slack = 0) {
   const sy = (-labelWorld.y * 0.5 + 0.5) * window.innerHeight;
   const ppu = window.innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const pxScale = LABEL_PX * ppu; // 그림 1픽셀이 화면에서 차지하는 크기
-  const tw = selfLabel.userData.textW || 100; // 글자 가로 폭(그림 픽셀)
-  const halfW = Math.max(10, (tw / 2 - LABEL_HIT_INSET) * pxScale) + slack; // 글자 폭의 절반 - 안쪽 여유 (화면에서 너무 작아지면 최소 10px)
-  const halfH = Math.max(6, (11 - LABEL_HIT_INSET * 0.6) * pxScale) + slack; // 글자 높이의 절반 - 안쪽 여유 (화면에서 너무 작아지면 최소 6px)
-  const cy = sy + 2 * pxScale; // 글자는 이름표 그림 가운데보다 2픽셀 아래에 그려져 있음
-  return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - cy) <= halfH;
+  const bw = selfLabel.userData.boxW || 120;
+  const bh = selfLabel.userData.boxH || 56;
+  const halfW = Math.max(10, (bw / 2 - LABEL_HIT_INSET) * pxScale) + slack; // 화면에서 너무 작아져도 최소 10px
+  const halfH = Math.max(7, (bh / 2 - LABEL_HIT_INSET) * pxScale) + slack;
+  return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - sy) <= halfH;
 }
 
 // 촛대(기도) 또는 방석(앉기)을 눌렀는지
@@ -632,6 +632,7 @@ function rebuildAvatar(L) {
 }
 function applyLook(look) {
   const L = normalizeLook(look);
+  SELF_LABEL_Y = labelYFor(L);
   if (structureKey(L) !== builtLookKey) rebuildAvatar(L);
   materials.scarf.color.setHex(SCARF_COLORS[L[0]]);
   materials.hat.color.setHex(SCARF_COLORS[L[0]]);

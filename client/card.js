@@ -61,7 +61,7 @@ export function makePrayerCard(ms = Date.now()) {
   y += 14;
   const m = MASS_TIMES[0];
   block(`오늘 ${m.hour > 12 ? '밤' : '낮'} ${m.hour > 12 ? m.hour - 12 : m.hour}시,`, 36, '#fff3d1');
-  block('가상 성당에서', 36, '#fff3d1');
+  block('메타 성당에서', 36, '#fff3d1');
   block('같이 앉아 기도해요.', 36, '#fff3d1');
   y += 36;
   ctx.fillStyle = 'rgba(255,224,138,0.5)'; ctx.fillRect(x0, y - 20, 90, 3);
@@ -74,7 +74,7 @@ export function makePrayerCard(ms = Date.now()) {
 
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#d9ccb4'; ctx.font = `600 30px ${FONT}`;
-  ctx.fillText(location.host || '가상 성당', W / 2, 1275);
+  ctx.fillText(location.host || '메타 성당', W / 2, 1275);
   return c;
 }
 
@@ -94,11 +94,11 @@ export async function downloadCard(canvas) {
 // 공유 시트(휴대폰) → 안 되면 이미지를 저장
 export async function shareCard(canvas, toast) {
   const url = siteUrl();
-  const text = `오늘 밤 9시, 가상 성당에서 함께 기도해요 🙏 ${url}`;
+  const text = `오늘 밤 9시, 메타 성당에서 함께 기도해요 🙏 ${url}`;
   try {
     const file = new File([await toBlob(canvas)], 'cathedral-prayer-card.png', { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: '가상 성당', text }); return; }
-    if (navigator.share) { await navigator.share({ title: '가상 성당', text, url }); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: '메타 성당', text }); return; }
+    if (navigator.share) { await navigator.share({ title: '메타 성당', text, url }); return; }
   } catch (e) {
     if (e && e.name === 'AbortError') return; // 사용자가 공유 창을 닫음
   }

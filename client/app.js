@@ -6,14 +6,11 @@ import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleStands } from './candles.js';
 import { createUI } from './ui.js';
-import { makeLabel, setBubble, labelYFor } from './avatarLite.js';
-import { SCARF_COLORS, HAIR_COLORS, TOP_COLORS, lookToConfig, structureKey, loadSavedLook, normalizeLook } from './looks.js';
+import { makeLabel, setBubble } from './avatarLite.js';
+import { lookToConfig, structureKey, loadSavedLook, normalizeLook } from './looks.js';
 import { BOUNDS, STATE, clampToWorld } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
 import { collide, groundY, SEATS, candlePos, pewZ, seatRow } from './world.js';
-import { createAdvent } from './advent.js';
-import * as hist from './history.js';
-import { adventInfo, todayIntention, windowSpot } from './liturgy.js';
 
 // 1. 씬, 카메라, 렌더러
 const scene = new THREE.Scene();
@@ -23,21 +20,12 @@ scene.fog = new THREE.Fog(0x14100e, 50, 140);
 const isPortrait = window.innerHeight > window.innerWidth;
 const camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, window.innerWidth / window.innerHeight, 0.1, 280);
 
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
 // 휴대폰은 화면 픽셀이 매우 촘촘해서 2배로 그리면 그리는 양이 4배가 됨 → 1.5 까지만 (메모리·발열 절약)
 const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
-const MAX_RATIO = Math.min(window.devicePixelRatio, coarsePointer ? 1.5 : 2);
-const MIN_RATIO = Math.min(MAX_RATIO, 0.8);
-let pixelRatio = MAX_RATIO; // 화면이 느려지면 자동으로 낮췄다가 여유가 생기면 되돌림 (아래 trackPerf)
-// 픽셀이 매우 촘촘한 화면(비율 1.75 이상)은 계단 현상이 눈에 잘 안 띄므로 안티앨리어싱을 끔 (GPU 부담이 큼)
-const renderer = new THREE.WebGLRenderer({ antialias: MAX_RATIO < 1.75, powerPreference: 'high-performance' });
-renderer.setPixelRatio(pixelRatio);
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarsePointer ? 1.5 : 2));
 document.body.appendChild(renderer.domElement);
-function setPixelRatio(r) {
-  pixelRatio = r;
-  renderer.setPixelRatio(r);
-  renderer.setSize(window.innerWidth, window.innerHeight);
-}
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -49,8 +37,7 @@ controls.maxPolarAngle = Math.PI * 0.55;
 controls.minPolarAngle = Math.PI * 0.10;
 
 // 2. 조명
-const ambientLight = new THREE.AmbientLight(0xffedd5, 0.85);
-scene.add(ambientLight);
+scene.add(new THREE.AmbientLight(0xffedd5, 0.85));
 scene.add(new THREE.HemisphereLight(0xffe6c2, 0x2d241e, 0.9));
 
 const apseLight = new THREE.PointLight(0xffdfa8, 40, 68, 1.3);
@@ -66,18 +53,6 @@ scene.add(apseLight);
 // 3. 성당 및 아바타 생성
 const { group: cathedralGroup, flames, cushions } = createCathedral();
 scene.add(cathedralGroup);
-// 움직이지 않는 성당 모델은 매 프레임 행렬을 다시 계산하지 않음 (불꽃만 계속 갱신)
-{
-  const live = new Set();
-  flames.forEach((f) => f.traverse((o) => live.add(o)));
-  cathedralGroup.updateMatrixWorld(true);
-  cathedralGroup.traverse((o) => { if (!live.has(o)) o.matrixAutoUpdate = false; });
-}
-
-// 대림 화환: 대림 시기에만 보이고, 주일마다 초가 하나씩 켜짐 (날짜는 liturgy.js)
-let advent = { update() {}, refresh() {} }; // 화환을 못 만들어도 성당은 열리도록 (선택 장식)
-try { advent = createAdvent(scene); } catch (e) { console.warn('[advent] 화환을 만들지 못했어요:', e); }
-setInterval(() => advent.refresh(), 60_000);
 
 // 내 아바타: 저장된 '모습(look)'으로 만듦. 모습이 바뀌면 rebuildAvatar 로 새로 만들고 이전 것은 해제함
 let myLook = loadSavedLook();
@@ -93,12 +68,12 @@ const AVATAR_PIVOT_Y = 1.05;
 kidAvatar.position.copy(startAvatarPos);
 scene.add(kidAvatar);
 
-// 내 머리 위 이름표 (누르면 이름·스카프 창이 열림)
+// 내 머리 위 이름표 (누르면 이름·옷 창이 열림)
 let selfLabel = null;
 let bubbleText = '';
 let bubbleUntil = 0; // 말풍선을 보이는 시각(ms)
 let bubbleShown = '';
-let SELF_LABEL_Y = labelYFor(loadSavedLook()); // 비니 방울 등에 가리지 않는 높이 (모습이 바뀌면 applyLook 에서 다시 계산)
+const SELF_LABEL_Y = 1.78;
 function setSelfLabel(name) {
   if (selfLabel) {
     kidAvatar.remove(selfLabel);
@@ -154,7 +129,7 @@ function ensureAudioCtx() {
     comp.connect(audioCtx.destination);
     sfxBus = gain;
   }
-  if (audioCtx.state !== 'running' && !document.hidden) audioCtx.resume().catch(() => {}); // suspended 뿐 아니라 interrupted(iOS) 도 다시 깨움 (탭이 가려진 동안은 깨우지 않음)
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); // suspended 뿐 아니라 interrupted(iOS) 도 다시 깨움
 }
 // 브라우저는 '사용자 입력' 안에서만 소리를 허용함. 입력이 있을 때마다 켜져 있는지 확인하고, 안 켜졌으면 다시 깨움.
 function unlockAudio() {
@@ -172,16 +147,10 @@ function unlockAudio() {
   }
 }
 ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach((ev) => window.addEventListener(ev, unlockAudio, { passive: true }));
-// 탭이 가려지면(다른 탭·다른 앱·화면 끔) 소리를 멈추고, 돌아오면 이어서 재생
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {}); return; }
-  if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
-  noteActivity();
-});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); });
 
 // 짧은 톤 하나: f0 → f1 로 미끄러지며 attack 후 감쇠
 function tone({ f0, f1 = f0, at = 0, dur = 0.1, vol = 0.05, type = 'sine' }) {
-  if (document.hidden) return; // 탭이 가려진 동안은 소리를 내지 않음
   try {
     ensureAudioCtx();
     const t0 = audioCtx.currentTime + at;
@@ -213,33 +182,6 @@ function playThanksSound(vol = 1) { // 감사: 부드럽게 내려가는 두 음
   tone({ f0: 523, at: 0.16, dur: 0.5, vol: 0.055 * vol, type: 'triangle' });
 }
 
-// 낮고 긴 종소리: 서로 어긋난 배음 여러 개가 각자 다른 속도로 잦아듦. strikes 번, gap 초 간격으로 울림
-function playBell(strikes = 1, gap = 3.4) {
-  if (document.hidden) return;
-  try {
-    ensureAudioCtx();
-    if (!audioCtx) return;
-    const base = 110; // 낮은 소리
-    const partials = [[0.5, 1.0, 9], [1, 0.9, 8], [1.19, 0.5, 6], [1.5, 0.3, 5], [2, 0.4, 4], [2.74, 0.2, 3], [3.0, 0.12, 2.4], [4.07, 0.08, 1.6]]; // [배수, 세기, 잦아드는 초]
-    for (let k = 0; k < strikes; k++) {
-      const t0 = audioCtx.currentTime + 0.05 + k * gap;
-      partials.forEach(([ratio, amp, decay]) => {
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = base * ratio;
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.linearRampToValueAtTime(0.09 * amp, t0 + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
-        osc.connect(g);
-        g.connect(sfxBus || audioCtx.destination);
-        osc.start(t0);
-        osc.stop(t0 + decay + 0.1);
-      });
-    }
-  } catch (e) { /* 무시 */ }
-}
-
 // ── 파이프 오르간 성가: 배음이 많은 파형 + 페달 저음 + 잔향(리버브) ──
 const CHORD_SEC = 4;
 const HYMN = [
@@ -252,9 +194,6 @@ const HYMN = [
   { bass: 98.0, chord: [246.94, 293.66, 392.0, 493.88], mel: [587.33, 783.99, 587.33, 493.88] }, // G
   { bass: 65.41, chord: [261.63, 329.63, 392.0, 523.25], mel: [523.25, 659.25, 523.25, 392.0] }, // C
 ];
-// 성가 소리 크기 (오른쪽 위 소리 버튼): 중간 / 크게 / 끔
-const MUSIC_LEVELS = { mid: 0.7, high: 1.25, off: 0 };
-let musicLevel = MUSIC_LEVELS.mid;
 let musicOn = false;
 let musicBus = null;
 let musicTimer = null;
@@ -305,7 +244,7 @@ function startMusic() {
   }
   const master = audioCtx.createGain();
   master.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-  master.gain.linearRampToValueAtTime(musicLevel, audioCtx.currentTime + 1.5);
+  master.gain.linearRampToValueAtTime(0.7, audioCtx.currentTime + 1.5);
   const lp = audioCtx.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = 3000;
@@ -317,9 +256,8 @@ function startMusic() {
   wet.gain.value = 0.8;
   lp.connect(dry); dry.connect(master);
   lp.connect(conv); conv.connect(wet); wet.connect(master);
-  const comp = audioCtx.createDynamicsCompressor(); // 크게 해도 소리가 깨지지 않게
-  master.connect(comp); comp.connect(audioCtx.destination);
-  musicBus = { master, input: lp, comp };
+  master.connect(audioCtx.destination);
+  musicBus = { master, input: lp };
   musicOn = true;
   hymnNext = 0;
   scheduleHymn();
@@ -334,22 +272,12 @@ function stopMusic() {
     bus.master.gain.cancelScheduledValues(t);
     bus.master.gain.setValueAtTime(bus.master.gain.value, t);
     bus.master.gain.linearRampToValueAtTime(0.0001, t + 0.6);
-    setTimeout(() => { try { bus.master.disconnect(); bus.comp?.disconnect(); } catch (e) {} }, 1200);
+    setTimeout(() => { try { bus.master.disconnect(); } catch (e) {} }, 1200);
   }
-}
-function setMusicLevel(level) {
-  musicLevel = level;
-  if (!musicBus || !audioCtx) return;
-  const t = audioCtx.currentTime;
-  const g = musicBus.master.gain;
-  g.cancelScheduledValues(t);
-  g.setValueAtTime(g.value, t);
-  g.linearRampToValueAtTime(level, t + 0.25);
 }
 function toggleMusic() {
   if (musicOn) stopMusic(); else startMusic();
   ui.setMusic(musicOn);
-  if (musicOn && musicLevel === 0) ui.toast('성가 소리가 꺼져 있어요. 오른쪽 위 소리 버튼으로 켜 주세요.');
   if (musicOn) setTimeout(() => { if (audioCtx && audioCtx.state !== 'running') ui.toast('브라우저가 소리를 막고 있어요. 이 사이트의 소리 허용, 기기 음량, 무음 모드를 확인해 주세요.'); }, 900);
 }
 
@@ -460,10 +388,7 @@ function intersectFloor(clientX, clientY) {
 
 // 이름표는 손가락으로 누르기 작으므로, 화면에 투영한 위치 주변을 넉넉하게 눌림 영역으로 씀
 const labelWorld = new THREE.Vector3();
-// 이름표 판정: 이름표 상자의 경계에서 LABEL_HIT_INSET 만큼 '안쪽'을 눌러야 열림
-const LABEL_HIT_INSET = 4; // 상자 가장자리에서 안쪽으로 들어와야 하는 거리 (이름표 그림 픽셀). 클수록 정확히 눌러야 함
-const LABEL_PX = 0.95 / 256; // 이름표 그림 1픽셀의 월드 길이
-function hitSelfLabel(clientX, clientY, slack = 0) {
+function hitSelfLabel(clientX, clientY) {
   if (!selfLabel || !selfLabel.visible) return false;
   selfLabel.getWorldPosition(labelWorld);
   const dist = camera.position.distanceTo(labelWorld);
@@ -472,11 +397,9 @@ function hitSelfLabel(clientX, clientY, slack = 0) {
   const sx = (labelWorld.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-labelWorld.y * 0.5 + 0.5) * window.innerHeight;
   const ppu = window.innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-  const pxScale = LABEL_PX * ppu; // 그림 1픽셀이 화면에서 차지하는 크기
-  const bw = selfLabel.userData.boxW || 120;
-  const bh = selfLabel.userData.boxH || 56;
-  const halfW = Math.max(10, (bw / 2 - LABEL_HIT_INSET) * pxScale) + slack; // 화면에서 너무 작아져도 최소 10px
-  const halfH = Math.max(7, (bh / 2 - LABEL_HIT_INSET) * pxScale) + slack;
+  // 이름표 그림 크기(가로 0.95 × 세로 0.238)만큼만 눌림 — 이름을 정확히 눌러야 열림
+  const halfW = 0.475 * ppu + 3;
+  const halfH = 0.119 * ppu + 3;
   return Math.abs(clientX - sx) <= halfW && Math.abs(clientY - sy) <= halfH;
 }
 
@@ -498,7 +421,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   if (moveDist < 10) {
     ensureAudioCtx();
-    if (hitSelfLabel(e.clientX, e.clientY, e.pointerType === 'touch' ? 4 : 0)) { ui.openProfile(); return; } // 손가락은 조금 더 넉넉하게
+    if (hitSelfLabel(e.clientX, e.clientY)) { ui.openProfile(); return; }
     const picked = pickTarget(e.clientX, e.clientY);
     if (picked) {
       if (picked.type === 'seat') onSeatTap(picked.id); else onCandleTap(picked.slot);
@@ -578,20 +501,6 @@ const net = new Net();
 const remote = new RemotePlayers(scene);
 const candles = createCandleStands(scene);
 const poseState = createPoseState();
-let prayCount = 0; // 지금 기도 동작 중인 사람 수 (서버가 알려 줌). 많을수록 제단 쪽 조명이 따뜻하고 밝아짐
-const amenN = new Map(); // 촛대 번호 → 함께 기도한 사람 수
-const amened = new Set(); // 내가 이미 함께 기도한 촛대
-let amenDirty = true;
-let amenShownSlot = -2;
-let prayHold = 0; // 기도 동작을 유지한 시간(초). 10초가 넘으면 오늘 기도한 날로 기록
-let prayMarked = false;
-let massSec = 0; // 정해진 기도 시간에 함께 있은 시간(초). 60초가 넘으면 기록
-let massMarked = false;
-let pendingLook = null; // '창 앞으로 가기' 도착 후 창 쪽으로 몸과 카메라를 돌림
-let pendingLookAt = 0;
-const _warmA = new THREE.Color(0xffdfa8);
-const _warmB = new THREE.Color(0xffb866);
-const _warmT = new THREE.Color();
 let emote = 0;
 let joined = false;
 let selfId = 0;
@@ -611,7 +520,7 @@ const uid = (() => {
   } catch { return ''; }
 })();
 
-// 머리 모양·모자·안경·하의·가방이 바뀌면 아바타를 새로 만들고, 색만 바뀌면 재질 색만 바꿈
+// 모습이 바뀌면 아바타를 새로 만들고 이전 것은 해제함 (지오메트리는 공유 캐시라 가볍습니다)
 function rebuildAvatar(L) {
   const old = avatarObj;
   const av = createAvatar(lookToConfig(L));
@@ -619,38 +528,27 @@ function rebuildAvatar(L) {
   av.group.rotation.copy(old.group.rotation);
   scene.add(av.group);
   scene.remove(old.group);
-  disposeAvatar(old); // 이전 몸의 지오메트리·재질·이름표 텍스처를 GPU 에서 해제 (안 하면 바꿀 때마다 메모리가 쌓임)
+  disposeAvatar(old); // 이전 몸의 재질·이름표 텍스처를 GPU 에서 해제 (공유 지오메트리는 건드리지 않음)
   avatarObj = av;
   kidAvatar = av.group;
   parts = av.parts;
   materials = av.materials;
   headGroup = parts.headGroup;
   builtLookKey = structureKey(L);
+  resetPose(poseState);
   bubbleShown = '';
   selfLabel = null;
   setSelfLabel(myName);
 }
 function applyLook(look) {
   const L = normalizeLook(look);
-  SELF_LABEL_Y = labelYFor(L);
   if (structureKey(L) !== builtLookKey) rebuildAvatar(L);
-  materials.scarf.color.setHex(SCARF_COLORS[L[0]]);
-  materials.hat.color.setHex(SCARF_COLORS[L[0]]);
-  materials.hair.color.setHex(HAIR_COLORS[L[1]]);
-  const top = TOP_COLORS[L[5]];
-  materials.top.color.setHex(top);
-  materials.bottom.color.setHex(top);
-  materials.pelvis.color.setHex(top);
 }
 
 function doEmote(st) {
   tapTarget = null;
   cursorGroundTarget = null;
-  if (st === STATE.PRAY && seat) { // 앉아 있으면 일어나지 않고 앉은 채로 기도 (다시 누르면 앉은 자세로 돌아옴)
-    emote = emote === STATE.SIT_PRAY ? STATE.SIT : STATE.SIT_PRAY;
-    emoteEnd = 0;
-    bubbleUntil = 0;
-  } else if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
+  if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
   else {
     emote = st;
     // 안녕: 2초간 손 흔들기 / 감사: 숙였다가 바로 일어남 / 둘 다 이름표 자리에 말풍선을 2초 보임
@@ -660,7 +558,7 @@ function doEmote(st) {
     else if (st === STATE.BOW) { bubbleText = '감사합니다'; bubbleUntil = now + 2000; playThanksSound(); }
     else bubbleUntil = 0;
   }
-  ui.setEmoteActive(emote === STATE.SIT_PRAY ? STATE.PRAY : emote);
+  ui.setEmoteActive(emote);
 }
 
 // 초를 누르려면 가까이 있어야 함. 멀리서 누르면 촛대 앞까지 걸어간 뒤 열림
@@ -685,7 +583,7 @@ function onCandleTap(slot) {
     if (mySlot >= 0) { ui.toast('촛불은 한 개만 켤 수 있어요.'); return; }
     ui.openCandle({ mode: 'new', slot, text: '' });
   } else if (slot === mySlot) {
-    ui.openCandle({ mode: 'mine', slot, text: candles.textOf(slot), n: amenN.get(slot) || 0 });
+    ui.openCandle({ mode: 'mine', slot, text: candles.textOf(slot) });
   } else {
     candles.expand(candles.expandedSlot === slot ? -1 : slot); // 다른 사람의 기도문 펼치기/접기
   }
@@ -710,62 +608,17 @@ const ui = createUI({
   },
   onEmote: (st) => {
     cancelAuto();
-    if (seat && st !== STATE.PRAY) standUp(() => doEmote(st)); else doEmote(st); // 기도만 앉은 채로 함
+    if (seat) standUp(() => doEmote(st)); else doEmote(st);
   },
   onLight: (slot, text) => net.sendJSON({ t: 'light', s: slot, text }),
   onSnuff: (slot) => net.sendJSON({ t: 'snuff', s: slot }),
   onMusic: () => toggleMusic(),
-  onVolume: (k) => setMusicLevel(MUSIC_LEVELS[k] ?? MUSIC_LEVELS.mid),
-  onExit: () => leaveCathedral('exit'),
-  onAmen: () => { // 펼쳐 둔 다른 분의 촛불 기도에 '함께 기도해요'
-    const s = candles.expandedSlot;
-    if (s < 0 || s === mySlot || !candles.isLit(s)) return;
-    net.sendJSON({ t: 'amen', s });
-  },
-  onGoWindow: (i) => { // 오늘의 창 앞으로 걸어가서 창 쪽을 바라봄
-    const sp = windowSpot(i);
-    cancelAuto();
-    const go = () => {
-      tapTarget = clampToCathedral(new THREE.Vector3(sp.x, 0, sp.z));
-      pendingCandle = -1;
-      pendingLook = { lx: sp.lx, lz: sp.lz };
-      pendingLookAt = performance.now();
-    };
-    if (seat) standUp(go); else go();
-  },
   onSettings: (s) => { remote.setHiddenAll(s.hideOthers); remote.setLabels(s.labels); },
 });
 myName = ui.initialName;
 myLook = [...ui.initialLook];
 applyLook(myLook);
 setSelfLabel(myName);
-
-// 기도 시작/끝 안내. announce=false 면 소리·안내 없이 상태만 기억 (기도 도중에 들어온 경우)
-let massKey = null;
-let massName = '';
-function handleMass(m, announce) {
-  const key = m && m.active ? `${m.id}:${m.startsAt}` : null;
-  if (announce) {
-    if (key && key !== massKey) { // 기도 시작
-      playBell(3);
-      ui.showAnnounce({
-        size: 'big', ms: 10000,
-        title: `🔔 ${m.name} 시간입니다`,
-        lines: ['잠시 하던 일을 멈추고,', '모두 자리에 앉아 또는 선 자리에서', '함께 기도합시다.', `오늘의 지향 · ${todayIntention()}`],
-      });
-    } else if (!key && massKey) { // 기도 끝
-      playBell(2);
-      ui.showAnnounce({
-        size: 'small', ms: 5000,
-        title: `${massName}을(를) 마칩니다`,
-        lines: ['함께해 주셔서 감사합니다. 평안히 머무르세요.'],
-      });
-    }
-  }
-  if (key !== massKey) { massSec = 0; massMarked = false; }
-  massKey = key;
-  if (key) massName = m.name;
-}
 
 // 입장 창 없이 바로 접속 (이름은 처음엔 무작위, 이후엔 이름표를 눌러 변경)
 const startConnect = () =>
@@ -792,25 +645,14 @@ net.on('welcome', (m) => {
   selfId = m.id;
   sendHz = m.cfg.tickHz;
   remote.visibleCap = m.cfg.visibleCap;
-  remoteCapMax = m.cfg.visibleCap;
   remote.clear();
   m.players.forEach((p) => remote.add(p));
   candles.setAll(m.candles);
-  amenN.clear(); amened.clear();
-  m.candles.forEach((c) => amenN.set(c.s, c.n || 0));
-  (m.amened || []).forEach((s) => amened.add(s));
-  amenDirty = true;
-  prayCount = m.stat?.pray || 0;
   mySlot = Number.isInteger(m.mine) ? m.mine : -1;
-  handleMass(m.mass, false); // 기도 도중에 들어와도 종소리·안내는 없음
   ui.setMass(m.mass);
   ui.setStat(m.stat);
   ui.setServerTime(m.serverTime);
   ui.onJoined();
-  hist.markVisit();
-  hist.setAmenTotal(m.amenTotal || 0);
-  const adv = adventInfo();
-  if (adv && hist.once('advent')) ui.toast(`${adv.name}이에요. 성당 가운데 대림초 ${adv.week}개가 켜져 있어요.`);
   lastSent = { x: 1e9, z: 1e9, ry: 1e9, st: -1 }; // 재접속 후에도 현재 위치를 다시 알림
 });
 net.on('disconnected', () => { joined = false; });
@@ -826,24 +668,11 @@ net.on('profile', (m) => {
 });
 net.on('left', (m) => remote.remove(m.id));
 net.on('snap', (s) => remote.applySnapshot(s));
-net.on('candle', (m) => { candles.set(m.s, m.text); amenN.set(m.s, m.n || 0); if (!m.n) amened.delete(m.s); amenDirty = true; });
-net.on('candleOff', (m) => { candles.set(m.s, null); if (m.s === mySlot) mySlot = -1; amenN.delete(m.s); amened.delete(m.s); amenDirty = true; });
-net.on('mine', (m) => {
-  mySlot = m.s;
-  if (m.s >= 0) { hist.recordCandle(m.s, candles.textOf(m.s)); hist.markPrayer('c'); } // 촛불을 켜거나 고친 날은 기도한 날
-});
-net.on('amen', (m) => { amenN.set(m.s, m.n); amenDirty = true; });
-net.on('amenOk', (m) => { // 내가 누른 '함께 기도해요'가 받아들여짐
-  amened.add(m.s); amenDirty = true;
-  if (!m.again) { hist.markPrayer('a'); ui.toast('함께 기도했어요 🙏'); }
-});
-net.on('amenNote', (m) => { // 누군가 내 촛불 기도에 함께함
-  hist.setCandleAmen(m.s, m.n);
-  hist.setAmenTotal(m.total);
-  ui.toast(`누군가 내 기도에 함께했어요 🙏 (지금까지 ${m.n}명)`);
-});
-net.on('mass', (m) => { handleMass(m.m, true); ui.setMass(m.m); });
-net.on('stat', (m) => { prayCount = m.pray || 0; ui.setStat({ n: m.n, level: m.level, pray: prayCount }); });
+net.on('candle', (m) => candles.set(m.s, m.text));
+net.on('candleOff', (m) => { candles.set(m.s, null); if (m.s === mySlot) mySlot = -1; });
+net.on('mine', (m) => { mySlot = m.s; });
+net.on('mass', (m) => ui.setMass(m.m));
+net.on('stat', (m) => ui.setStat({ n: m.n, level: m.level }));
 net.on('notice', (m) => ui.toast(m.msg));
 net.on('care', (m) => ui.showCare(m.msg));
 net.on('full', (m) => {
@@ -851,54 +680,7 @@ net.on('full', (m) => {
     ? '이번 달 방문이 많아 잠시 문을 닫았어요. 다음 달에 다시 만나요.'
     : '성당이 가득 찼어요. 잠시 뒤에 다시 와 주세요.', startConnect);
 });
-// ── 나가기: 연결을 끊고(서버는 곧바로 자리를 비움) 소리·화면 계산을 멈춘 뒤 '나왔어요' 화면을 보임 ──
-// 설치한 앱이나 스스로 연 창이면 창도 닫히고, 일반 탭은 브라우저 규칙상 스크립트로 못 닫아서 화면 안내로 대신함
-let exited = false;
-function leaveCathedral(reason) {
-  if (exited) return;
-  exited = true;
-  joined = false;
-  try { stopMusic(); } catch (e) { /* 무시 */ }
-  try { net.leave(); } catch (e) { /* 무시 */ }
-  try { audioCtx?.close(); } catch (e) { /* 무시 */ }
-  ui.showDoorExit(null);
-  ui.showExitScreen(reason);
-  setTimeout(() => { try { window.close(); } catch (e) { /* 무시 */ } }, 300);
-}
-
-// ── 자리 비움: 3분 동안 아무 입력(터치·클릭·마우스 이동·키·패드)도 없으면 자동으로 나감. 끝나기 30초 전부터 경고 ──
-const IDLE_MS = 3 * 60_000;
-const IDLE_WARN_MS = 30_000;
-let lastActive = Date.now();
-let idleWarnShown = false;
-function noteActivity() {
-  lastActive = Date.now();
-  if (idleWarnShown) { idleWarnShown = false; ui.hideIdle(); }
-}
-['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel'].forEach((ev) => window.addEventListener(ev, noteActivity, { passive: true, capture: true })); // capture: 이동 패드처럼 이벤트를 막는 곳에서도 감지
-setInterval(() => {
-  if (exited) return;
-  if (!joined) { lastActive = Date.now(); return; } // 접속 전·재접속 중에는 세지 않음
-  const idle = Date.now() - lastActive;
-  if (idle >= IDLE_MS) { leaveCathedral('idle'); return; }
-  if (idle >= IDLE_MS - IDLE_WARN_MS && !document.hidden) { idleWarnShown = true; ui.showIdle(Math.ceil((IDLE_MS - idle) / 1000)); }
-}, 1000);
-
-// ── 뒷문: 문에 바짝 다가가면 '나가기' 버튼이 문 위치에 나타남 ──
-const DOOR_Z = 31.9; // 뒷문 위치 (cathedral.js 의 문)
-const DOOR_NEAR_Z = 27.6; // 걸어갈 수 있는 맨 끝(z=29)에서 1.4m 안쪽부터 '바짝 붙었다'고 봄
-const DOOR_HALF_W = 3.6; // 문 폭(4.6m)보다 조금 넓게
-const _doorV = new THREE.Vector3();
-function updateDoorExit() {
-  const p = kidAvatar.position;
-  if (p.z < DOOR_NEAR_Z || Math.abs(p.x) > DOOR_HALF_W) { ui.showDoorExit(null); return; }
-  _doorV.set(0, 2.1, DOOR_Z).project(camera);
-  const onScreen = _doorV.z < 1 && Math.abs(_doorV.x) < 0.92 && Math.abs(_doorV.y) < 0.92;
-  ui.showDoorExit(onScreen ? { x: (_doorV.x * 0.5 + 0.5) * window.innerWidth, y: (-_doorV.y * 0.5 + 0.5) * window.innerHeight } : { docked: true }); // 문이 화면 밖이면 화면 아래 가운데에
-}
-
 startConnect();
-window.__booted = true; // index.html 의 진단 화면용: 여기까지 왔으면 시작에 성공한 것
 
 // 움직임이 있을 때만, 서버가 알려 준 주기(tickHz)로 위치를 보냄
 function netTick(dt, isMoving) {
@@ -929,54 +711,10 @@ const moveSpeed = 4.6; // shared/protocol.js 의 MAX_SPEED 와 같은 값
 let walkCycle = 0;
 let lastStepCount = 0;
 
-// ── 화면이 느려지면 자동으로 가볍게 (그래픽 영향이 적은 순서: 해상도 → 멀리 있는 사람 수) / 여유가 생기면 천천히 되돌림 ──
-let remoteCapMax = 60;
-let perfAcc = 0;
-let perfFrames = 0;
-let perfGood = 0;
-let lastDropAt = 0;
-function trackPerf(rawDt) {
-  if (document.hidden || rawDt > 0.5) { perfAcc = 0; perfFrames = 0; return; } // 탭을 돌아왔을 때 등은 무시
-  perfAcc += rawDt; perfFrames++;
-  if (perfAcc < 2) return;
-  const fps = perfFrames / perfAcc;
-  perfAcc = 0; perfFrames = 0;
-  const now = performance.now();
-  if (fps < 40) {
-    perfGood = 0; lastDropAt = now;
-    if (pixelRatio > MIN_RATIO + 0.01) setPixelRatio(Math.max(MIN_RATIO, pixelRatio - 0.25));
-    else if (remote.visibleCap > 16) remote.visibleCap = Math.max(16, remote.visibleCap - 8);
-  } else if (fps > 54 && now - lastDropAt > 45000) { // 낮춘 뒤 45초는 그대로 둬서 해상도가 오락가락하지 않게
-    if (++perfGood >= 4) {
-      perfGood = 0;
-      if (remote.visibleCap < remoteCapMax) remote.visibleCap = Math.min(remoteCapMax, remote.visibleCap + 8);
-      else if (pixelRatio < MAX_RATIO - 0.01) setPixelRatio(Math.min(MAX_RATIO, pixelRatio + 0.25));
-    }
-  } else perfGood = 0;
-}
-
-// 화면 주사율이 높아도(120/144Hz) 초당 60번까지만 계산·그림: 부하가 절반 이하로 줄고 눈에는 차이가 거의 없음
-const FRAME_MS = 1000 / 60;
-let nextFrameTs = 0;
-
-function animate(ts = performance.now()) {
-  if (exited) return; // 나갔으면 다음 프레임을 요청하지 않아 화면 계산이 완전히 멈춤
+function animate() {
   requestAnimationFrame(animate);
-  if (document.hidden) return; // 탭이 가려졌으면 계산·그리기를 건너뜀 (브라우저도 보통 멈추지만, 멈추지 않는 경우까지 막음)
-  if (ts < nextFrameTs - 1) return;
-  nextFrameTs = Math.max(nextFrameTs + FRAME_MS, ts - 8);
-  const rawDt = clock.getDelta();
-  trackPerf(rawDt);
-  const dt = Math.min(rawDt, 0.05);
+  const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.getElapsedTime();
-
-  advent.update(t);
-  // 함께 기도하는 사람이 많을수록(최대 12명) 제단 쪽 조명이 따뜻하고 밝아짐
-  const warm = Math.min(prayCount, 12);
-  const kw = Math.min(1, dt * 0.8);
-  apseLight.intensity += (40 + warm * 3 - apseLight.intensity) * kw;
-  ambientLight.intensity += (0.85 + warm * 0.012 - ambientLight.intensity) * kw;
-  apseLight.color.lerp(_warmT.copy(_warmA).lerp(_warmB, warm / 12), kw);
 
   flames.forEach((f, idx) => {
     f.scale.y = 1 + Math.sin(t * 9 + idx * 2) * 0.15;
@@ -1106,24 +844,7 @@ function animate(ts = performance.now()) {
   if (selfBubble) selfBubble.position.y = SELF_LABEL_Y - kidAvatar.position.y;
   if (selfLabel) selfLabel.position.y = SELF_LABEL_Y - kidAvatar.position.y; // 이름표는 몸 높이 변화와 무관하게 고정
 
-  // 기도 기록: 기도 동작 10초 이상 / 정해진 기도 시간에 1분 이상 함께 / 펼친 촛불 기도문에 '함께 기도해요' 버튼
-  if (emote === STATE.PRAY || emote === STATE.SIT_PRAY) {
-    prayHold += dt;
-    if (prayHold >= 10 && !prayMarked) { prayMarked = true; hist.markPrayer('p'); }
-  } else { prayHold = 0; prayMarked = false; }
-  if (joined && massKey) {
-    massSec += dt;
-    if (massSec >= 60 && !massMarked) { massMarked = true; hist.markPrayer('m'); }
-  }
-  const exS = candles.expandedSlot;
-  const amenSlot = exS >= 0 && exS !== mySlot && candles.isLit(exS) ? exS : -1;
-  if (amenSlot !== amenShownSlot || amenDirty) {
-    amenShownSlot = amenSlot; amenDirty = false;
-    ui.showAmen(amenSlot >= 0 ? { n: amenN.get(amenSlot) || 0, done: amened.has(amenSlot) } : null);
-  }
-
   netTick(dt, isMoving);
-  updateDoorExit();
 
   const frameDeltaX = kidAvatar.position.x - prevAvatarPos.x;
   const frameDeltaZ = kidAvatar.position.z - prevAvatarPos.z;
@@ -1135,18 +856,6 @@ function animate(ts = performance.now()) {
   controls.target.z += frameDeltaZ;
   controls.target.y = AVATAR_PIVOT_Y + gy; // 걸을 때 몸이 오르내려도 카메라는 흔들리지 않게 고정
   prevAvatarPos.copy(kidAvatar.position);
-
-  if (pendingLook) { // 창 앞에 도착하면 창 쪽으로 몸과 카메라를 돌림 (위쪽은 화면을 드래그해서 올려다보세요)
-    if (performance.now() - pendingLookAt > 25000) pendingLook = null;
-    else if (!tapTarget && !isMoving && !autoPath) {
-      const len = Math.hypot(pendingLook.lx, pendingLook.lz) || 1;
-      const dx = pendingLook.lx / len;
-      const dz = pendingLook.lz / len;
-      kidAvatar.rotation.y = Math.atan2(dx, dz);
-      camera.position.set(kidAvatar.position.x - dx * 4.6, gy + 2.0, kidAvatar.position.z - dz * 4.6);
-      pendingLook = null;
-    }
-  }
 
   controls.update();
 

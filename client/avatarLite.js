@@ -68,10 +68,18 @@ export function setBubble(group, text) {
 }
 
 export function createLiteAvatar(lookRaw = [], name = '') {
-  const { group, parts } = buildFigure(lookRaw, { shared: true, full: false });
+  const { group, parts, details } = buildFigure(lookRaw, { shared: true, full: false });
   const label = name ? makeLabel(name) : null;
   if (label) group.add(label);
-  return { group, parts, label };
+  // 멀리 있는 사람은 작은 부품(표정·장식·안경)을 숨겨 그리는 양을 줄임 (remotePlayers.js 가 far 값으로 호출)
+  let farNow = null;
+  const setFar = (far) => {
+    far = !!far;
+    if (far === farNow) return;
+    farNow = far;
+    for (const m of details) m.visible = !far;
+  };
+  return { group, parts, label, setFar };
 }
 
 // 이름표(캔버스 텍스처)만 개별 자원이라 직접 해제합니다. 지오메트리/재질은 공유라 해제하지 않습니다.

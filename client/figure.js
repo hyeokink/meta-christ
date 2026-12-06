@@ -14,7 +14,7 @@ export const LEG_Y = 0.5;
 const SHOULDER_Y = 1.02;
 const HEAD_Y = 1.3;
 const A = 0.2, B = 0.215, C = 0.205; // 머리 반지름 (가로·세로·앞뒤)
-const ARM_X = 0.19, UP = 0.17, FORE = 0.15;
+const ARM_X = 0.182, UP = 0.17, FORE = 0.15;
 const DEPTH = 0.88; // 몸통 앞뒤를 가로보다 납작하게
 const PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -135,11 +135,11 @@ const veilDrapeGeo = () => cached('veilDrape', () =>
 const coifGeo = () => cached('coif', () => // 이마의 흰 띠
   new THREE.SphereGeometry(1, 24, 6, PI / 2 - 0.74, 1.48, 0.98, 0.27).scale(A * 1.045, B * 1.045, C * 1.045));
 const bibGeo = () => cached('bib', () => // 가슴의 흰 가리개
-  lathe([0.9, 0.94, 0.98, 1.02, 1.05, 1.075].map((y) => [rAt(T.nun, y) + 0.008, y]), 28).translate(0, -HIP, 0).scale(1, 1, DEPTH));
+  lathe([0.9, 0.94, 0.98, 1.02, 1.05, 1.075].map((y) => [rAt(T.nun, y) + 0.008, y]), 20, -1.0, 2.0).translate(0, -HIP, 0).scale(1, 1, DEPTH)); // 앞쪽만 (뒤에서 흰 선이 비치지 않게)
 
 const torsoGeo = (o) => cached(`torso:${o}`, () => lathe(T[o], 28).translate(0, -HIP, 0).scale(1, 1, DEPTH));
 const skirtGeo = (o) => cached(`skirt:${o}`, () => lathe(S[o], 28).translate(0, -HIP, 0).scale(1, 1, DEPTH));
-const armUpGeo = () => cached('armU', () => mergeGeometries([sph(0.058, 0.058, 0.058, 10), new THREE.CylinderGeometry(0.054, 0.05, UP, 10).translate(0, -UP / 2, 0)], false));
+const armUpGeo = () => cached('armU', () => mergeGeometries([sph(0.052, 0.054, 0.052, 10), new THREE.CylinderGeometry(0.052, 0.05, UP, 10).translate(0, -UP / 2, 0)], false));
 const armForeGeo = (wide) => cached(`armF:${wide}`, () => mergeGeometries([sph(0.052, 0.052, 0.052, 10), new THREE.CylinderGeometry(0.05, wide ? 0.063 : 0.054, FORE, 10).translate(0, -FORE / 2, 0)], false));
 const handGeo = () => cached('hand', () => sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.028, 0));
 const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));

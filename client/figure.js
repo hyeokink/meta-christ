@@ -15,7 +15,7 @@ export const LEG_Y = 0.5;
 const SHOULDER_Y = 1.02;
 const HEAD_Y = 1.3;
 const A = 0.2, B = 0.215, C = 0.205; // 머리 반지름 (가로·세로·앞뒤)
-const ARM_X = 0.17, UP = 0.21, FORE = 0.19;
+const ARM_X = 0.17, UP = 0.21, FORE = 0.21;
 const DEPTH = 0.88; // 몸통 앞뒤를 가로보다 납작하게
 const PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -40,6 +40,31 @@ function paint(g, hex) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 }
+// 두께가 있는 천: 겉면(양면 재질) + 가장자리 단면(겉면에서 inner 만큼 안쪽까지). outer/inner(u,v) → Vector3
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+function cloth({ nu, nv, outer, inner, rim = {} }) {
+  const pos = []; const uv = []; const idx = [];
+  const push = (p, a, b) => { pos.push(p.x, p.y, p.z); uv.push(a, b); };
+  const base0 = 0;
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) push(outer(i / nu, j / nv), i / nu, j / nv);
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base0 + j * (nu + 1) + i; const c = a + nu + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+  const strip = (fa, fb, n) => {
+    const b = pos.length / 3;
+    for (let k = 0; k <= n; k++) { const t = k / n; push(fa(t), t, 0); push(fb(t), t, 1); }
+    for (let k = 0; k < n; k++) { const a = b + k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  };
+  if (rim.bottom) strip((t) => outer(t, 1), (t) => inner(t, 1), nu);
+  if (rim.top) strip((t) => outer(t, 0), (t) => inner(t, 0), nu);
+  if (rim.sides) { strip((t) => outer(0, t), (t) => inner(0, t), nv); strip((t) => outer(1, t), (t) => inner(1, t), nv); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const profileFn = (pts) => { const c = new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))); return (v) => c.getPoint(v); };
+
 // 원통형 지오메트리에 세로 주름(물결)을 만듦: folds 개의 주름, ampFn(y) 는 높이별 깊이(비율)
 function ripple(g, folds, ampFn) {
   const p = g.attributes.position;
@@ -131,36 +156,58 @@ const hairGeo = (style) => cached(`hair:${style}`, () => {
   return mergeGeometries(list, false);
 });
 
-// 수녀 베일: 머리를 덮는 부분(머리와 함께 움직임) + 어깨로 드리운 부분(상체에 붙음). 앞(얼굴)은 열려 있음
-const VEIL_CUT = [0.73, PI * 2 - 1.46];
-const veilHeadGeo = () => cached('veilHead', () => {
-  const k = 1.09;
-  const cap = scaleUV(new THREE.SphereGeometry(1, 28, 10, 0, PI * 2, 0, 0.98).scale(A * k, B * k, C * k), 3, 0.8);
-  const pts = [];
-  for (let i = 0; i <= 6; i++) { const ph = 0.98 + ((2.01 - 0.98) * i) / 6; pts.push([A * k * Math.sin(ph), B * k * Math.cos(ph)]); }
-  pts.reverse(); // 머리 옆에서 끝남 (목 쪽으로 오므라들지 않음)
-  const side = scaleUV(lathe(pts, 32, VEIL_CUT[0], VEIL_CUT[1]).scale(1, 1, C / A), 3, 0.6);
-  return mergeGeometries([cap, side], false);
+// 수녀 베일: 정수리에서 어깨까지 이어지는 '한 장의 천'. 머리를 덮은 뒤 얼굴 양옆으로 곧바로 어깨 위로 흘러내림.
+// 얼굴 쪽은 이마 위에서 둥글게 파인 아치 모양으로 열려 있음. 머리 부분(머리와 함께 움직임)과 어깨 부분(상체에 붙음)으로 나눠 만듦.
+const VEIL_K = 1.09; const VEIL_T = 0.012;
+let veilProf = null;
+const veilProfile = () => {
+  if (veilProf) return veilProf;
+  const pts = [0, 0.25, 0.5, 0.8, 1.1, 1.4, 1.7, 2.01].map((ph) => [A * VEIL_K * Math.sin(ph), HEAD_Y + B * VEIL_K * Math.cos(ph)]);
+  pts.push([0.21, 1.12], [0.232, 1.03], [0.25, 0.95], [0.255, 0.89]);
+  return (veilProf = profileFn(pts));
+};
+const veilOpen = (y) => { // 높이 y 에서 앞쪽으로 열린 반각(rad)
+  const d = 1.43 - y;
+  if (d <= 0) return 0;
+  const t = Math.min(1, d / 0.07);
+  const w = 0.78 * Math.sqrt(1 - (1 - t) * (1 - t));
+  return y < 1.1 ? w + (1.1 - y) * 0.9 : w;
+};
+const veilPart = (kind) => cached(`veil:${kind}`, () => {
+  const prof = veilProfile();
+  const head = kind === 'head';
+  const [v0, v1] = head ? [0, 0.7] : [0.69, 1];
+  const oy = head ? HEAD_Y : HIP;
+  const pt = (inset) => (u, vv) => {
+    const p = prof(v0 + (v1 - v0) * vv);
+    const w = veilOpen(p.y);
+    const ph = w + u * (PI * 2 - 2 * w);
+    const amp = p.y < 1.2 ? 0.014 * clamp01((1.2 - p.y) / 0.25) : 0; // 어깨 쪽으로 갈수록 깊어지는 주름
+    const r = Math.max(0.005, p.x - inset) * (1 + amp * Math.sin(ph * 9));
+    const zs = p.y >= 1.2 ? C / A : C / A + (0.88 - C / A) * clamp01((1.2 - p.y) / 0.15);
+    return V(r * Math.sin(ph), p.y - oy, r * Math.cos(ph) * zs);
+  };
+  return scaleUV(cloth({ nu: 30, nv: head ? 26 : 8, outer: pt(0), inner: pt(VEIL_T), rim: { sides: true, bottom: !head } }), 3, 1.2);
 });
-// 머리 옆에서 곧바로 어깨 위로 넓게 흘러내리는 베일 (주름 있음)
-const veilDrapeGeo = () => cached('veilDrape', () => {
-  const g = lathe([[0.255, 0.89], [0.25, 0.95], [0.232, 1.03], [0.21, 1.12], [0.197, 1.2]], 48, VEIL_CUT[0], VEIL_CUT[1]);
-  ripple(g, 9, (y) => 0.014 * Math.min(1, Math.max(0, (1.2 - y) / 0.25)));
-  return scaleUV(g.translate(0, -HIP, 0).scale(1, 1, 0.88), 4, 1);
-});
+const veilHeadGeo = () => veilPart('head');
+const veilDrapeGeo = () => veilPart('drape');
 const coifGeo = () => cached('coif', () => // 이마의 흰 띠
   new THREE.SphereGeometry(1, 24, 6, PI / 2 - 0.74, 1.48, 0.98, 0.27).scale(A * 1.045, B * 1.045, C * 1.045));
 const bibGeo = () => cached('bib', () => // 가슴의 흰 가리개
   lathe([0.9, 0.94, 0.98, 1.02, 1.05, 1.075].map((y) => [rAt(T.nun, y) + 0.008, y]), 20, -1.0, 2.0).translate(0, -HIP, 0).scale(1, 1, DEPTH)); // 앞쪽만 (뒤에서 흰 선이 비치지 않게)
 
 const torsoGeo = (o) => cached(`torso:${o}`, () => scaleUV(lathe(T[o], 28).translate(0, -HIP, 0).scale(1, 1, DEPTH), 3.5, 1.4));
-// 치마자락: 허리에서 아래로 갈수록 깊어지는 세로 주름
+// 치마자락: 허리에서 아래로 갈수록 깊어지는 세로 주름 + 밑단 두께
 const SKIRT_RIP = { nun: [16, 0.05], priest: [12, 0.022], friar: [14, 0.04] };
 const skirtGeo = (o) => cached(`skirt:${o}`, () => {
   const [folds, base] = SKIRT_RIP[o]; const hem = S[o][0][1];
-  const g = lathe(S[o], 64);
-  ripple(g, folds, (y) => base * Math.pow(Math.min(1, Math.max(0, (0.6 - y) / (0.6 - hem))), 1.1));
-  return scaleUV(g.translate(0, -HIP, 0).scale(1, 1, DEPTH), 5, 2);
+  const prof = profileFn(S[o]);
+  const at = (inset) => (u, v) => {
+    const p = prof(v); const th = u * PI * 2;
+    const r = (p.x - inset) * (1 + base * Math.pow(clamp01((0.6 - p.y) / (0.6 - hem)), 1.1) * Math.sin(th * folds));
+    return V(r * Math.sin(th), p.y - HIP, r * Math.cos(th) * DEPTH);
+  };
+  return scaleUV(cloth({ nu: 48, nv: 10, outer: at(0), inner: at(0.012), rim: { bottom: true } }), 5, 2);
 });
 const armUpGeo = () => cached('armU', () => mergeGeometries([
   scaleUV(sph(0.05, 0.052, 0.05, 10), 1, 1),
@@ -170,11 +217,13 @@ const armUpGeo = () => cached('armU', () => mergeGeometries([
 const SLEEVE = { nun: [0.092, 8, 0.012], friar: [0.098, 8, 0.012], priest: [0.064, 6, 0.005] };
 const armForeGeo = (o) => cached(`armF:${o}`, () => {
   const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE + 0.035;
-  const pts = [];
-  for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([0.052 + (rc - 0.052) * Math.pow(t, 1.6), -Lg * t]); }
-  pts.reverse();
-  const sleeve = ripple(lathe(pts, 24), folds, (y) => amp * Math.min(1, -y / Lg));
-  return mergeGeometries([scaleUV(sph(0.052, 0.052, 0.052, 10), 1, 1), scaleUV(sleeve, 2.5, 1)], false);
+  const at = (inset) => (u, v) => {
+    const th = u * PI * 2;
+    const r = (0.052 + (rc - 0.052) * Math.pow(v, 1.6) - inset) * (1 + amp * v * Math.sin(th * folds));
+    return V(r * Math.sin(th), -Lg * v, r * Math.cos(th));
+  };
+  const sleeve = scaleUV(cloth({ nu: 24, nv: 8, outer: at(0), inner: at(0.008), rim: { bottom: true } }), 2.5, 1);
+  return mergeGeometries([scaleUV(sph(0.052, 0.052, 0.052, 10), 1, 1), sleeve], false);
 });
 const handGeo = () => cached('hand', () => sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.05, 0));
 const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));
@@ -251,10 +300,16 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
     mk(`s:${color}:${rough}:${extra.side || 0}:${extra.metalness || 0}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }));
   const DS = { side: THREE.DoubleSide };
   const skin = std(SKIN_COLORS[L[3]], 0.6);
-  const robeColor = ROBE_COLORS[L[5]]; // 수도복·베일: 모직 옷감 질감 (DOM 이 없는 테스트 환경에서는 민무늬)
-  const robe = mk(`fab:${robeColor}`, () => (typeof document === 'undefined'
-    ? new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.88, side: THREE.DoubleSide })
-    : fabricMat(robeColor, 'wool', { side: THREE.DoubleSide })));
+  const robeColor = ROBE_COLORS[L[5]]; // 수도복·베일: 모직 질감 + 옷감 특유의 부드러운 빛번짐(sheen). DOM 이 없는 테스트 환경에서는 민무늬
+  const robe = mk(`fab:${robeColor}`, () => {
+    const col = new THREE.Color(robeColor);
+    const opt = { color: robeColor, roughness: 0.58, sheen: 1, sheenRoughness: 0.4, sheenColor: col.clone().lerp(new THREE.Color(0xffffff), 0.4), side: THREE.DoubleSide };
+    if (typeof document === 'undefined') return new THREE.MeshPhysicalMaterial(opt);
+    const base = fabricMat(robeColor, 'wool');
+    const m = new THREE.MeshPhysicalMaterial({ ...opt, map: base.map, bumpMap: base.bumpMap, bumpScale: base.bumpScale });
+    base.dispose();
+    return m;
+  });
   const hair = std(HAIR_COLORS[L[1]], 0.5, DS);
   const white = std(0xf6f3ec, 0.75, DS);
   const shoe = std(0x1a1818, 0.35);

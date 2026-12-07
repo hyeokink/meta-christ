@@ -4,6 +4,9 @@ import { buildFigure } from './figure.js';
 // 다른 사람의 아바타: 내 아바타와 같은 모양(figure.js)을 지오메트리·재질을 공유하는 가벼운 방식으로 그립니다.
 // (눈은 얼굴에 합쳐져 있어 기도 때 감기지 않고, 한 명당 메시 20개 안팎)
 
+// 이름표·말풍선 높이: 머리 바로 위 (모자가 없으므로 가깝게)
+export const LABEL_Y = 1.66;
+
 export function makeLabel(name) {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
@@ -18,7 +21,7 @@ export function makeLabel(name) {
   t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
   s.scale.set(0.95, 0.238, 1);
-  s.position.set(0, 1.78, 0);
+  s.position.set(0, LABEL_Y, 0);
   return s;
 }
 
@@ -56,7 +59,7 @@ export function setBubble(group, text) {
   if (!b) {
     b = new THREE.Sprite(bubbleMat(text));
     b.scale.set(1.15, 0.29, 1);
-    b.position.set(0, 1.78, 0);
+    b.position.set(0, LABEL_Y, 0);
     b.renderOrder = 2;
     group.add(b);
     group.userData.bubble = b;

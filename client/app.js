@@ -6,7 +6,7 @@ import { Net } from './net.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { createCandleStands } from './candles.js';
 import { createUI } from './ui.js';
-import { makeLabel, setBubble } from './avatarLite.js';
+import { makeLabel, setBubble, LABEL_Y } from './avatarLite.js';
 import { lookToConfig, structureKey, loadSavedLook, normalizeLook } from './looks.js';
 import { BOUNDS, STATE, clampToWorld } from './shared/protocol.js';
 import { createPoseState, updatePose, resetPose, applyWalk, WALK_RATE } from './pose.js';
@@ -73,7 +73,7 @@ let selfLabel = null;
 let bubbleText = '';
 let bubbleUntil = 0; // 말풍선을 보이는 시각(ms)
 let bubbleShown = '';
-const SELF_LABEL_Y = 1.78;
+const SELF_LABEL_Y = LABEL_Y;
 function setSelfLabel(name) {
   if (selfLabel) {
     kidAvatar.remove(selfLabel);

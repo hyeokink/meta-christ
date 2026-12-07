@@ -143,14 +143,38 @@ const cheekGeo = () => cached('cheeks', () => {
   return mergeGeometries(list, false);
 });
 
+// 이마 위 앞머리: 큰 덩어리(왼쪽, 약간 짧게)와 작은 덩어리(오른쪽 어깨)가 이어진 '산 모양' 한 덩어리. 가장자리는 머리 덮개에 매끈하게 이어짐
+function fringeGeo() {
+  const nx = 28; const ny = 10;
+  const hx = (x) => 0.04 * Math.exp(-(((x + 0.03) / 0.05) ** 2)) + 0.026 * Math.exp(-(((x - 0.085) / 0.035) ** 2));
+  const sm = (a, b, t) => { const k = clamp01((t - a) / (b - a)); return k * k * (3 - 2 * k); };
+  const pos = []; const uv = []; const idx = [];
+  for (let j = 0; j <= ny; j++) {
+    const t = j / ny;
+    for (let i = 0; i <= nx; i++) {
+      const x = -0.15 + (0.31 * i) / nx;
+      const yLow = 0.112 - (0.035 * hx(x)) / 0.04; // 덩어리가 클수록 이마 쪽으로 더 내려옴
+      const y = yLow + (0.21 - yLow) * t;
+      const h = hx(x) * sm(0, 0.25, t) * (1 - sm(0.55, 1, t));
+      const { p } = onHead(x, y, 0.0105 + h);
+      pos.push(p.x, p.y, p.z); uv.push(i / nx, t);
+    }
+  }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; const c = a + nx + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 const hairGeo = (style) => cached(`hair:${style}`, () => {
   const shell = (k, t0, tl, p0 = 0, pl = PI * 2) => new THREE.SphereGeometry(1, 28, 14, p0, pl, t0, tl).scale(A * k, B * k, C * k);
   const cut = PI / 2 + 1.15; const cutLen = PI * 2 - 2.3; // 앞쪽(얼굴)을 비운 둘레
   const list = [];
   if (style === 'part') { // 이미지의 사제 머리: 정수리 덮개 + 옆·뒷머리 + 앞으로 쓸어 올린 가르마 머리
     list.push(shell(1.045, 0, 1.05), shell(1.045, 1.05, 0.56, cut, cutLen));
-    list.push(atHead(sph(0.11, 0.05, 0.09, 10), -0.03, 0.145, 0.012, 0.25));
-    list.push(atHead(sph(0.06, 0.065, 0.05, 10), 0.115, 0.09, 0.012, 0));
+    list.push(fringeGeo());
   } else if (style === 'short') list.push(shell(1.04, 0, 1.12), shell(1.04, 1.12, 0.5, cut, cutLen));
   else if (style === 'tonsure') list.push(shell(1.045, 0.85, 0.78, cut, cutLen)); // 정수리는 비고 둘레만
   return mergeGeometries(list, false);
@@ -214,9 +238,9 @@ const armUpGeo = () => cached('armU', () => mergeGeometries([
   scaleUV(new THREE.CylinderGeometry(0.05, 0.058, UP, 12).translate(0, -UP / 2, 0), 1.2, 0.8),
 ], false));
 // 아래팔: 손목으로 갈수록 넓게 퍼져 흘러내리는 소매 (수녀·수사는 넓고, 사제는 좁게)
-const SLEEVE = { nun: [0.092, 8, 0.012], friar: [0.098, 8, 0.012], priest: [0.064, 6, 0.005] };
+const SLEEVE = { nun: [0.076, 8, 0.01], friar: [0.08, 8, 0.01], priest: [0.058, 6, 0.004] };
 const armForeGeo = (o) => cached(`armF:${o}`, () => {
-  const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE + 0.035;
+  const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE - 0.03; // 손목 위에서 끝나서 손이 보임
   const at = (inset) => (u, v) => {
     const th = u * PI * 2;
     const r = (0.052 + (rc - 0.052) * Math.pow(v, 1.6) - inset) * (1 + amp * v * Math.sin(th * folds));
@@ -225,7 +249,7 @@ const armForeGeo = (o) => cached(`armF:${o}`, () => {
   const sleeve = scaleUV(cloth({ nu: 24, nv: 8, outer: at(0), inner: at(0.008), rim: { bottom: true } }), 2.5, 1);
   return mergeGeometries([scaleUV(sph(0.052, 0.052, 0.052, 10), 1, 1), sleeve], false);
 });
-const handGeo = () => cached('hand', () => sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.05, 0));
+const handGeo = () => cached('hand', () => sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.03, 0));
 const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));
 const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -LEG_Y + 0.04, 0.05));
 const packGeo = () => cached('pack', () => new THREE.BoxGeometry(0.2, 0.26, 0.1).translate(0, 0.86 - HIP, -0.19));

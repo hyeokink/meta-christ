@@ -10,7 +10,7 @@ export const WALK_RATE = 8.0; // 걸음 주기(rad/s). 이동 속도 4.6 에 맞
 // 손 모아 잡은 기본 자세(피규어처럼 몸 앞에서 두 손을 맞잡음). 아바타 팔 길이(위팔 .21, 아래팔 .21)로 계산한 값
 export const FOLD = { shoulderX: -0.851, shoulderZ: -0.141, elbowX: -0.067, elbowZ: 1.282 }; // 팔꿈치는 바깥으로 벌리고 손만 가운데서 만남
 // 기도 자세(최종 모습): 팔꿈치를 굽혀 두 손이 턱 아래·가슴 앞에서 맞닿고 고개를 숙임
-const PRAY = { shoulderX: -0.481, shoulderZ: 0.559, elbowX: -1.631, elbowZ: 0.435, waist: 0, head: 0.6 };
+const PRAY = { shoulderX: -0.758, shoulderZ: 0.095, elbowX: -1.608, elbowZ: 0.795, waist: 0, head: 0.6 }; // 팔꿈치는 몸에서 떨어져 있고 손만 모음
 
 export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0, fold: 1, t: 0 });
 export const resetPose = (ps) => {

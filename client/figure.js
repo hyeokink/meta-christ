@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { normalizeLook, OUTFITS, HAIR_COLORS, HAIR_STYLES, SKIN_COLORS, ROBE_COLORS, ACCESSORIES, GLASSES } from './looks.js';
 import { FOLD } from './pose.js';
+import { fabricMat, scaleUV } from './fabric.js';
 
 // 수녀·사제·수사 피규어 아바타. 내 아바타(avatar.js)와 다른 사람(avatarLite.js)이 같은 모양을 씁니다.
 //  · 지오메트리는 전부 캐시해서 공유 (userData.shared) → 여러 명이어도 가볍고, 해제(dispose)할 때 건드리지 않음
@@ -14,7 +15,7 @@ export const LEG_Y = 0.5;
 const SHOULDER_Y = 1.02;
 const HEAD_Y = 1.3;
 const A = 0.2, B = 0.215, C = 0.205; // 머리 반지름 (가로·세로·앞뒤)
-const ARM_X = 0.182, UP = 0.17, FORE = 0.15;
+const ARM_X = 0.17, UP = 0.21, FORE = 0.19;
 const DEPTH = 0.88; // 몸통 앞뒤를 가로보다 납작하게
 const PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -37,6 +38,18 @@ function paint(g, hex) {
   const a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+// 원통형 지오메트리에 세로 주름(물결)을 만듦: folds 개의 주름, ampFn(y) 는 높이별 깊이(비율)
+function ripple(g, folds, ampFn) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i); const z = p.getZ(i);
+    if (Math.hypot(x, z) < 1e-5) continue;
+    const k = 1 + ampFn(p.getY(i)) * Math.sin(Math.atan2(x, z) * folds);
+    p.setX(i, x * k); p.setZ(i, z * k);
+  }
+  g.computeVertexNormals();
   return g;
 }
 function rAt(pts, y) { // [반지름, y] 목록(y 오름차순)에서 y 높이의 반지름
@@ -122,26 +135,48 @@ const hairGeo = (style) => cached(`hair:${style}`, () => {
 const VEIL_CUT = [0.73, PI * 2 - 1.46];
 const veilHeadGeo = () => cached('veilHead', () => {
   const k = 1.09;
-  const cap = new THREE.SphereGeometry(1, 28, 10, 0, PI * 2, 0, 0.98).scale(A * k, B * k, C * k);
+  const cap = scaleUV(new THREE.SphereGeometry(1, 28, 10, 0, PI * 2, 0, 0.98).scale(A * k, B * k, C * k), 3, 0.8);
   const pts = [];
-  for (let i = 0; i <= 6; i++) { const ph = 0.98 + ((2.2 - 0.98) * i) / 6; pts.push([A * k * Math.sin(ph), B * k * Math.cos(ph)]); }
-  pts.push([0.167, -0.15]);
-  pts.reverse();
-  const side = lathe(pts, 32, VEIL_CUT[0], VEIL_CUT[1]).scale(1, 1, C / A);
+  for (let i = 0; i <= 6; i++) { const ph = 0.98 + ((2.01 - 0.98) * i) / 6; pts.push([A * k * Math.sin(ph), B * k * Math.cos(ph)]); }
+  pts.reverse(); // 머리 옆에서 끝남 (목 쪽으로 오므라들지 않음)
+  const side = scaleUV(lathe(pts, 32, VEIL_CUT[0], VEIL_CUT[1]).scale(1, 1, C / A), 3, 0.6);
   return mergeGeometries([cap, side], false);
 });
-const veilDrapeGeo = () => cached('veilDrape', () =>
-  lathe([[0.235, 0.93], [0.228, 0.97], [0.2, 1.03], [0.172, 1.1], [0.167, 1.15]], 32, VEIL_CUT[0], VEIL_CUT[1]).translate(0, -HIP, 0).scale(1, 1, 0.95));
+// 머리 옆에서 곧바로 어깨 위로 넓게 흘러내리는 베일 (주름 있음)
+const veilDrapeGeo = () => cached('veilDrape', () => {
+  const g = lathe([[0.255, 0.89], [0.25, 0.95], [0.232, 1.03], [0.21, 1.12], [0.197, 1.2]], 48, VEIL_CUT[0], VEIL_CUT[1]);
+  ripple(g, 9, (y) => 0.014 * Math.min(1, Math.max(0, (1.2 - y) / 0.25)));
+  return scaleUV(g.translate(0, -HIP, 0).scale(1, 1, 0.88), 4, 1);
+});
 const coifGeo = () => cached('coif', () => // 이마의 흰 띠
   new THREE.SphereGeometry(1, 24, 6, PI / 2 - 0.74, 1.48, 0.98, 0.27).scale(A * 1.045, B * 1.045, C * 1.045));
 const bibGeo = () => cached('bib', () => // 가슴의 흰 가리개
   lathe([0.9, 0.94, 0.98, 1.02, 1.05, 1.075].map((y) => [rAt(T.nun, y) + 0.008, y]), 20, -1.0, 2.0).translate(0, -HIP, 0).scale(1, 1, DEPTH)); // 앞쪽만 (뒤에서 흰 선이 비치지 않게)
 
-const torsoGeo = (o) => cached(`torso:${o}`, () => lathe(T[o], 28).translate(0, -HIP, 0).scale(1, 1, DEPTH));
-const skirtGeo = (o) => cached(`skirt:${o}`, () => lathe(S[o], 28).translate(0, -HIP, 0).scale(1, 1, DEPTH));
-const armUpGeo = () => cached('armU', () => mergeGeometries([sph(0.052, 0.054, 0.052, 10), new THREE.CylinderGeometry(0.052, 0.05, UP, 10).translate(0, -UP / 2, 0)], false));
-const armForeGeo = (wide) => cached(`armF:${wide}`, () => mergeGeometries([sph(0.052, 0.052, 0.052, 10), new THREE.CylinderGeometry(0.05, wide ? 0.063 : 0.054, FORE, 10).translate(0, -FORE / 2, 0)], false));
-const handGeo = () => cached('hand', () => sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.028, 0));
+const torsoGeo = (o) => cached(`torso:${o}`, () => scaleUV(lathe(T[o], 28).translate(0, -HIP, 0).scale(1, 1, DEPTH), 3.5, 1.4));
+// 치마자락: 허리에서 아래로 갈수록 깊어지는 세로 주름
+const SKIRT_RIP = { nun: [16, 0.05], priest: [12, 0.022], friar: [14, 0.04] };
+const skirtGeo = (o) => cached(`skirt:${o}`, () => {
+  const [folds, base] = SKIRT_RIP[o]; const hem = S[o][0][1];
+  const g = lathe(S[o], 64);
+  ripple(g, folds, (y) => base * Math.pow(Math.min(1, Math.max(0, (0.6 - y) / (0.6 - hem))), 1.1));
+  return scaleUV(g.translate(0, -HIP, 0).scale(1, 1, DEPTH), 5, 2);
+});
+const armUpGeo = () => cached('armU', () => mergeGeometries([
+  scaleUV(sph(0.05, 0.052, 0.05, 10), 1, 1),
+  scaleUV(new THREE.CylinderGeometry(0.05, 0.058, UP, 12).translate(0, -UP / 2, 0), 1.2, 0.8),
+], false));
+// 아래팔: 손목으로 갈수록 넓게 퍼져 흘러내리는 소매 (수녀·수사는 넓고, 사제는 좁게)
+const SLEEVE = { nun: [0.092, 8, 0.012], friar: [0.098, 8, 0.012], priest: [0.064, 6, 0.005] };
+const armForeGeo = (o) => cached(`armF:${o}`, () => {
+  const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE + 0.035;
+  const pts = [];
+  for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([0.052 + (rc - 0.052) * Math.pow(t, 1.6), -Lg * t]); }
+  pts.reverse();
+  const sleeve = ripple(lathe(pts, 24), folds, (y) => amp * Math.min(1, -y / Lg));
+  return mergeGeometries([scaleUV(sph(0.052, 0.052, 0.052, 10), 1, 1), scaleUV(sleeve, 2.5, 1)], false);
+});
+const handGeo = () => cached('hand', () => sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.05, 0));
 const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));
 const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -LEG_Y + 0.04, 0.05));
 const packGeo = () => cached('pack', () => new THREE.BoxGeometry(0.2, 0.26, 0.1).translate(0, 0.86 - HIP, -0.19));
@@ -165,7 +200,7 @@ function trimGeo(part, o, robeIdx, acc) {
     if (o === 'priest') { // 앞 단추 줄
       for (let y = 0.17; y < 1.0; y += 0.075) {
         if ((y >= HIP) !== (part === 'up')) continue;
-        add(sph(0.0085, 0.0085, 0.006, 6).translate(0, y, zf(y, 0.003)), btn.getHex());
+        add(sph(0.0085, 0.0085, 0.006, 6).translate(0, y, zf(y, y >= HIP ? 0.003 : 0.007)), btn.getHex());
       }
     }
     if (part === 'up') {
@@ -216,7 +251,10 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
     mk(`s:${color}:${rough}:${extra.side || 0}:${extra.metalness || 0}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }));
   const DS = { side: THREE.DoubleSide };
   const skin = std(SKIN_COLORS[L[3]], 0.6);
-  const robe = std(ROBE_COLORS[L[5]], 0.88, DS);
+  const robeColor = ROBE_COLORS[L[5]]; // 수도복·베일: 모직 옷감 질감 (DOM 이 없는 테스트 환경에서는 민무늬)
+  const robe = mk(`fab:${robeColor}`, () => (typeof document === 'undefined'
+    ? new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.88, side: THREE.DoubleSide })
+    : fabricMat(robeColor, 'wool', { side: THREE.DoubleSide })));
   const hair = std(HAIR_COLORS[L[1]], 0.5, DS);
   const white = std(0xf6f3ec, 0.75, DS);
   const shoe = std(0x1a1818, 0.35);
@@ -234,10 +272,11 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
   };
   const addTrim = (parent, part) => {
     const g = trimGeo(part, o, L[5], acc);
-    if (g.attributes.position) add(parent, g, trim);
+    if (g.attributes.position) details.push(add(parent, g, trim));
   };
 
   const group = new THREE.Group();
+  const details = []; // 멀리서는 숨겨도 되는 작은 부품 (얼굴 표정·장식·안경)
 
   // 치마자락 (허리 기준 그룹: 앉으면 짧아짐)
   const robeG = new THREE.Group();
@@ -272,8 +311,7 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
   headGroup.position.set(0, HEAD_Y - HIP, 0);
   upper.add(headGroup);
   add(headGroup, headGeo(!nun), skin);
-  add(headGroup, marksGeo(!full), marks);
-  add(headGroup, cheekGeo(), cheek);
+  details.push(add(headGroup, marksGeo(!full), marks), add(headGroup, cheekGeo(), cheek));
   const eyes = []; const eyeShines = [];
   if (full) {
     [-1, 1].forEach((s) => {
@@ -295,10 +333,10 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
       const r = new THREE.Mesh(ringGeo(glasses === 'square'), gm);
       const { p, n } = onHead(s * 0.08, -0.035, 0.022);
       r.position.copy(p); r.quaternion.setFromUnitVectors(V(0, 0, 1), n);
-      headGroup.add(r);
+      headGroup.add(r); details.push(r);
     });
     const b = onHead(0, -0.03, 0.026).p;
-    add(headGroup, bridgeGeo(), gm, b.x, b.y, b.z);
+    details.push(add(headGroup, bridgeGeo(), gm, b.x, b.y, b.z));
   }
 
   // 팔: 어깨 → 위팔 → 팔꿈치 → 아래팔 + 손. 처음부터 손을 모은 자세로 만들어 둠
@@ -310,7 +348,7 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
     const elbow = new THREE.Group();
     elbow.position.set(0, -UP, 0);
     elbow.rotation.set(FOLD.elbowX, 0, -side * FOLD.elbowZ);
-    add(elbow, armForeGeo(o !== 'priest'), robe);
+    add(elbow, armForeGeo(o), robe);
     add(elbow, handGeo(), skin);
     pivot.add(elbow);
     upper.add(pivot);
@@ -327,5 +365,6 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
       leftLegPivot, rightLegPivot, eyes, eyeShines,
     },
     materials: { skin, robe, hair },
+    details,
   };
 }

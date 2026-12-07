@@ -198,24 +198,20 @@ const veilOpen = (y) => { // 높이 y 에서 앞쪽으로 열린 반각(rad)
   const w = 0.78 * Math.sqrt(1 - (1 - t) * (1 - t));
   return y < 1.1 ? w + (1.1 - y) * 0.9 : w;
 };
-const veilPart = (kind) => cached(`veil:${kind}`, () => {
+const veilGeo = () => cached('veil', () => {
   const prof = veilProfile();
-  const head = kind === 'head';
-  const [v0, v1] = head ? [0, 0.7] : [0.55, 1];
-  const oy = head ? HEAD_Y : HIP;
   const pt = (inset) => (u, vv) => {
-    const p = prof(v0 + (v1 - v0) * vv);
+    const p = prof(vv);
     const w = veilOpen(p.y);
     const ph = w + u * (PI * 2 - 2 * w);
     const amp = p.y < 1.2 ? 0.014 * clamp01((1.2 - p.y) / 0.25) : 0; // 어깨 쪽으로 갈수록 깊어지는 주름
     const r = Math.max(0.005, p.x - inset) * (1 + amp * Math.sin(ph * 9));
     const zs = p.y >= 1.2 ? C / A : C / A + (0.88 - C / A) * clamp01((1.2 - p.y) / 0.15);
-    return V(r * Math.sin(ph), p.y - oy, r * Math.cos(ph) * zs);
+    return V(r * Math.sin(ph), p.y - HEAD_Y, r * Math.cos(ph) * zs);
   };
-  return scaleUV(cloth({ nu: 30, nv: head ? 26 : 8, outer: pt(0), inner: pt(VEIL_T), rim: { sides: true, bottom: !head } }), 3, 1.2);
+  return scaleUV(cloth({ nu: 30, nv: 34, outer: pt(0), inner: pt(VEIL_T), rim: { sides: true, bottom: true } }), 3, 1.2);
 });
-const veilHeadGeo = () => veilPart('head');
-const veilDrapeGeo = () => veilPart('drape');
+const veilHeadGeo = () => veilGeo(); // 머리·어깨까지 한 장 (머리와 함께 목을 축으로 움직임)
 const coifGeo = () => cached('coif', () => // 이마의 흰 띠
   new THREE.SphereGeometry(1, 24, 6, PI / 2 - 0.74, 1.48, 0.98, 0.27).scale(A * 1.045, B * 1.045, C * 1.045));
 const bibGeo = () => cached('bib', () => // 가슴의 흰 가리개
@@ -278,6 +274,17 @@ function trimGeo(part, o, robeIdx, acc) {
         add(sph(0.0085, 0.0085, 0.006, 6).translate(0, y, zf(y, y >= HIP ? 0.003 : 0.007)), btn.getHex());
       }
     }
+    if (part === 'low' && acc === 'both' && o !== 'priest') { // 허리 옆에 걸려 치마를 따라 늘어진 묵주 (어떤 자세에서도 몸에 붙어 있음)
+      const th = 1.15;
+      const at = (y, e) => { const r = rAt(S[o], y) + e; return [r * Math.sin(th), y, r * Math.cos(th) * DEPTH]; };
+      for (let i = 0; i <= 11; i++) {
+        const [x, y, z] = at(0.64 - (i / 11) * 0.34, 0.016);
+        add(sph(0.0105, 0.0105, 0.0105, 6).translate(x, y, z), 0x5a3a28);
+      }
+      const [cx, cy, cz] = at(0.255, 0.016);
+      add(new THREE.BoxGeometry(0.012, 0.05, 0.009).rotateY(th).translate(cx, cy, cz), GOLD);
+      add(new THREE.BoxGeometry(0.034, 0.012, 0.009).rotateY(th).translate(cx, cy + 0.012, cz), GOLD);
+    }
     if (part === 'up') {
       if (o === 'priest') add(new THREE.BoxGeometry(0.034, 0.024, 0.01).translate(0, 1.062, zf(1.062, 0.004)), 0xf8f6f0); // 로만 칼라 흰 부분
       if (acc !== 'none') { // 십자가 목걸이
@@ -287,14 +294,6 @@ function trimGeo(part, o, robeIdx, acc) {
         });
         add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.003, 4), 0x6e5a48);
         crossAt(0, 0.9, pts[3].z + 0.004);
-      }
-      if (acc === 'both' && o !== 'priest') { // 손에서 늘어진 묵주
-        for (let i = 0; i <= 10; i++) {
-          const t = i / 10; const y = 0.8 - t * 0.31;
-          const z = Math.max(bodyR(o, y) * DEPTH + 0.016, 0.215 - (0.8 - y) * 0.45);
-          add(sph(0.0105, 0.0105, 0.0105, 6).translate(0.045 + t * 0.01, y, z), 0x5a3a28);
-        }
-        crossAt(0.055, 0.445, Math.max(bodyR(o, 0.49) * DEPTH + 0.016, 0.215 - 0.31 * 0.45), 0.7);
       }
       if (o === 'friar') {
         add(new THREE.TorusGeometry(bodyR(o, 0.74) + 0.004, 0.011, 6, 28).rotateX(PI / 2).scale(1, 1, DEPTH).translate(0, 0.74, 0), 0xe8dcc0); // 허리 밧줄
@@ -364,7 +363,7 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
   robeG.position.set(0, HIP, 0);
   group.add(robeG);
   add(robeG, skirtGeo(o), robe);
-  if (o === 'priest') addTrim(robeG, 'low');
+  addTrim(robeG, 'low');
 
   // 다리: 수도복 속에 가려지고, 걸을 때 신발만 치마 밑으로 나옴
   const makeLeg = (x) => {
@@ -384,7 +383,7 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
   group.add(upper);
   add(upper, torsoGeo(o), robe);
   addTrim(upper, 'up');
-  if (nun) { add(upper, bibGeo(), white); add(upper, veilDrapeGeo(), robe); }
+  if (nun) add(upper, bibGeo(), white);
   if (L[7] === 1) add(upper, packGeo(), std(0x3a4a6a, 0.7));
 
   // 머리

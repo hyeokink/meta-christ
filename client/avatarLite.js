@@ -82,7 +82,9 @@ export function createLiteAvatar(lookRaw = [], name = '') {
     farNow = far;
     for (const m of details) m.visible = !far;
   };
-  return { group, parts, label, setFar };
+  const av = { group, parts, label, setFar };
+  // remotePlayers.js 가 부르는 set*/update*/apply*/on* 류 함수가 이 파일에 없어도 오류가 나지 않게 빈 함수로 대신함
+  return new Proxy(av, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^(set|update|apply|on)[A-Z]/.test(k) ? () => {} : undefined)) });
 }
 
 // 이름표(캔버스 텍스처)만 개별 자원이라 직접 해제합니다. 지오메트리/재질은 공유라 해제하지 않습니다.

@@ -200,7 +200,7 @@ const veilOpen = (y) => { // 높이 y 에서 앞쪽으로 열린 반각(rad)
 const veilPart = (kind) => cached(`veil:${kind}`, () => {
   const prof = veilProfile();
   const head = kind === 'head';
-  const [v0, v1] = head ? [0, 0.7] : [0.69, 1];
+  const [v0, v1] = head ? [0, 0.7] : [0.55, 1];
   const oy = head ? HEAD_Y : HIP;
   const pt = (inset) => (u, vv) => {
     const p = prof(v0 + (v1 - v0) * vv);
@@ -389,36 +389,41 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
   if (L[7] === 1) add(upper, packGeo(), std(0x3a4a6a, 0.7));
 
   // 머리
+  // 머리는 '목 밑동'을 축으로 숙여짐 (머리 중심이 아니라). headGroup = 목 축, headIn = 머리 중심 기준 좌표계
+  const NECK_Y = 1.07;
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, HEAD_Y - HIP, 0);
+  headGroup.position.set(0, NECK_Y - HIP, 0);
   upper.add(headGroup);
-  add(headGroup, headGeo(!nun), skin);
-  details.push(add(headGroup, marksGeo(!full), marks), add(headGroup, cheekGeo(), cheek));
+  const headIn = new THREE.Group();
+  headIn.position.set(0, HEAD_Y - NECK_Y, 0);
+  headGroup.add(headIn);
+  add(headIn, headGeo(!nun), skin);
+  details.push(add(headIn, marksGeo(!full), marks), add(headIn, cheekGeo(), cheek));
   const eyes = []; const eyeShines = [];
   if (full) {
     [-1, 1].forEach((s) => {
       const e = new THREE.Mesh(eyeGeo(), eyeMat);
       const { p, n } = onHead(s * 0.08, -0.035, 0);
       e.position.copy(p); e.quaternion.setFromUnitVectors(V(0, 0, 1), n);
-      headGroup.add(e); e.userData.openY = 1; eyes.push(e);
+      headIn.add(e); e.userData.openY = 1; eyes.push(e);
       const sh = new THREE.Mesh(cached('shine', () => sph(0.0065, 0.0065, 0.004, 6)), shineMat);
       const q = onHead(s * 0.08 + 0.006, -0.025, 0.009);
       sh.position.copy(q.p); sh.quaternion.setFromUnitVectors(V(0, 0, 1), q.n);
-      headGroup.add(sh); eyeShines.push(sh);
+      headIn.add(sh); eyeShines.push(sh);
     });
   }
-  if (nun) { add(headGroup, veilHeadGeo(), robe); add(headGroup, coifGeo(), white); }
-  else if (hairStyle !== 'bald') add(headGroup, hairGeo(hairStyle), hair);
+  if (nun) { add(headIn, veilHeadGeo(), robe); add(headIn, coifGeo(), white); }
+  else if (hairStyle !== 'bald') add(headIn, hairGeo(hairStyle), hair);
   if (glasses !== 'none') {
     const gm = std(0x1e293b, 0.35, { metalness: 0.4 });
     [-1, 1].forEach((s) => {
       const r = new THREE.Mesh(ringGeo(glasses === 'square'), gm);
       const { p, n } = onHead(s * 0.08, -0.035, 0.022);
       r.position.copy(p); r.quaternion.setFromUnitVectors(V(0, 0, 1), n);
-      headGroup.add(r); details.push(r);
+      headIn.add(r); details.push(r);
     });
     const b = onHead(0, -0.03, 0.026).p;
-    details.push(add(headGroup, bridgeGeo(), gm, b.x, b.y, b.z));
+    details.push(add(headIn, bridgeGeo(), gm, b.x, b.y, b.z));
   }
 
   // 팔: 어깨 → 위팔 → 팔꿈치 → 아래팔 + 손. 처음부터 손을 모은 자세로 만들어 둠

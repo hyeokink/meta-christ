@@ -154,7 +154,8 @@ function fringeGeo() {
     for (let i = 0; i <= nx; i++) {
       const x = -0.15 + (0.31 * i) / nx;
       const yLow = 0.112 - (0.035 * hx(x)) / 0.04; // 덩어리가 클수록 이마 쪽으로 더 내려옴
-      const y = yLow + (0.21 - yLow) * t;
+      const yTop = Math.max(yLow + 0.01, Math.min(0.21, B * Math.sqrt(Math.max(0, 1 - (x / A) ** 2)) * 0.93)); // 머리 곡면 밖으로 삐져나오지 않게
+      const y = yLow + (yTop - yLow) * t;
       const h = hx(x) * sm(0, 0.25, t) * (1 - sm(0.55, 1, t));
       const { p } = onHead(x, y, 0.0105 + h);
       pos.push(p.x, p.y, p.z); uv.push(i / nx, t);
@@ -240,7 +241,7 @@ const armUpGeo = () => cached('armU', () => mergeGeometries([
 // 아래팔: 손목으로 갈수록 넓게 퍼져 흘러내리는 소매 (수녀·수사는 넓고, 사제는 좁게)
 const SLEEVE = { nun: [0.076, 8, 0.01], friar: [0.08, 8, 0.01], priest: [0.058, 6, 0.004] };
 const armForeGeo = (o) => cached(`armF:${o}`, () => {
-  const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE - 0.05; // 소매가 손목 위에서 끝나 손목이 짧게 보임
+  const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE - 0.04; // 소매가 손목 위에서 끝나 손목이 짧게 보임
   const at = (inset) => (u, v) => {
     const th = u * PI * 2;
     const r = (0.052 + (rc - 0.052) * Math.pow(v, 1.6) - inset) * (1 + amp * v * Math.sin(th * folds));
@@ -250,8 +251,8 @@ const armForeGeo = (o) => cached(`armF:${o}`, () => {
   return mergeGeometries([scaleUV(sph(0.052, 0.052, 0.052, 10), 1, 1), sleeve], false);
 });
 const handGeo = () => cached('hand', () => mergeGeometries([
-  sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.03, 0),
-  new THREE.CylinderGeometry(0.03, 0.03, 0.07, 8).translate(0, -FORE + 0.025, 0), // 짧은 손목 (소매 끝 ~ 손)
+  sph(0.042, 0.055, 0.038, 10).translate(0, -FORE - 0.025, 0),
+  new THREE.CylinderGeometry(0.031, 0.031, 0.035, 8).translate(0, -FORE + 0.0275, 0), // 아주 짧은 손목 (소매 끝 ~ 손)
 ], false));
 const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));
 const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -LEG_Y + 0.04, 0.05));

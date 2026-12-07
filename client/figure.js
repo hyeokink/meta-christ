@@ -240,7 +240,7 @@ const armUpGeo = () => cached('armU', () => mergeGeometries([
 // 아래팔: 손목으로 갈수록 넓게 퍼져 흘러내리는 소매 (수녀·수사는 넓고, 사제는 좁게)
 const SLEEVE = { nun: [0.076, 8, 0.01], friar: [0.08, 8, 0.01], priest: [0.058, 6, 0.004] };
 const armForeGeo = (o) => cached(`armF:${o}`, () => {
-  const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE - 0.03; // 손목 위에서 끝나서 손이 보임
+  const [rc, folds, amp] = SLEEVE[o]; const Lg = FORE - 0.05; // 소매가 손목 위에서 끝나 손목이 짧게 보임
   const at = (inset) => (u, v) => {
     const th = u * PI * 2;
     const r = (0.052 + (rc - 0.052) * Math.pow(v, 1.6) - inset) * (1 + amp * v * Math.sin(th * folds));
@@ -249,7 +249,10 @@ const armForeGeo = (o) => cached(`armF:${o}`, () => {
   const sleeve = scaleUV(cloth({ nu: 24, nv: 8, outer: at(0), inner: at(0.008), rim: { bottom: true } }), 2.5, 1);
   return mergeGeometries([scaleUV(sph(0.052, 0.052, 0.052, 10), 1, 1), sleeve], false);
 });
-const handGeo = () => cached('hand', () => sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.03, 0));
+const handGeo = () => cached('hand', () => mergeGeometries([
+  sph(0.036, 0.047, 0.032, 10).translate(0, -FORE - 0.03, 0),
+  new THREE.CylinderGeometry(0.03, 0.03, 0.07, 8).translate(0, -FORE + 0.025, 0), // 짧은 손목 (소매 끝 ~ 손)
+], false));
 const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));
 const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -LEG_Y + 0.04, 0.05));
 const packGeo = () => cached('pack', () => new THREE.BoxGeometry(0.2, 0.26, 0.1).translate(0, 0.86 - HIP, -0.19));

@@ -250,10 +250,8 @@ const armForeGeo = (o) => cached(`armF:${o}`, () => {
   const sleeve = scaleUV(cloth({ nu: 24, nv: 8, outer: at(0), inner: at(0.008), rim: { bottom: true } }), 2.5, 1);
   return mergeGeometries([scaleUV(sph(0.052, 0.052, 0.052, 10), 1, 1), sleeve], false);
 });
-const handGeo = () => cached('hand', () => mergeGeometries([
-  sph(0.042, 0.055, 0.038, 10).translate(0, -FORE - 0.025, 0),
-  new THREE.CylinderGeometry(0.031, 0.031, 0.035, 8).translate(0, -FORE + 0.0275, 0), // 아주 짧은 손목 (소매 끝 ~ 손)
-], false));
+// 손: 둥근 장갑 모양 한 덩어리. 소매 끝에서 바로 나와(손목이 거의 안 보임) 두 손이 같은 자리에서 포개지면 한 손처럼 보임
+const handGeo = () => cached('hand', () => sph(0.05, 0.056, 0.046, 12).translate(0, -FORE + 0.005, 0));
 const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));
 const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -LEG_Y + 0.04, 0.05));
 const packGeo = () => cached('pack', () => new THREE.BoxGeometry(0.2, 0.26, 0.1).translate(0, 0.86 - HIP, -0.19));

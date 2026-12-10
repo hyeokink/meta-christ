@@ -4,6 +4,7 @@ import { createRoseWindowTexture } from './glass.js'; // 성경 장면 스테인
 import { SEATS, PEW, pewZ, SEAT_TOP } from './world.js';
 import { createCandleOnStick } from './candleParts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const CATHEDRAL_BOUNDS = {
   width: 28,
@@ -371,47 +372,55 @@ export function createCathedral() {
   addDetailCandle(-1.3, altarZ + 0.5, 0.25, altarTopY); // 제단 위의 작은 초
   addDetailCandle(1.3, altarZ + 0.5, 0.25, altarTopY);
 
-  // ───────── 신자석 의자: 아바타(키 약 1.5)에 맞춘 낮은 의자 ─────────
+  // ───────── 신자석 의자: 모서리를 모두 둥글게 깎은 묵직한 나무 의자 ─────────
   // 방석 윗면 = SEAT_TOP(world.js). 앉으면 허벅지가 방석에 얹히고 종아리는 앞으로 내려옴 (좌석 위치는 world.js 의 SEATS)
-  // 의자 좌표(의자 줄 중심 기준): 방석 앞 가장자리 z≈-0.03, 등받이 z≈0.37, 뒤쪽(z≈0.52)에 뒷줄 사람의 장궤틀
+  // 의자 줄 중심 기준 좌표: 앉는 판 앞 가장자리 z≈-0.03, 등받이 z≈0.38, 그 뒤(z≈0.58)에 뒷줄 사람의 장궤틀
+  // 한 줄의 모양을 한 번만 만들고, 20줄은 인스턴스로 찍어 가볍게 그림
   const pewW = PEW.halfW * 2;
   const plankTop = SEAT_TOP - 0.06; // 방석 두께 0.06
-  for (let row = 0; row < PEW.rows; row++) {
-    const zRow = pewZ(row);
-    PEW.xs.forEach((xRow) => {
-      const pew = new THREE.Group();
+  const baseH = SEAT_TOP - 0.18; // 밑 받침 높이 = 앉는 판 아랫면
+  const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
+  const woodParts = [];
+  const darkParts = [];
+  const put = (list, g, x, y, z) => { g.translate(x, y, z); list.push(g); };
 
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(pewW, 0.08, 0.36), woodMat); // 앉는 판
-      seat.position.set(0, plankTop - 0.04, 0.15);
-      pew.add(seat);
+  put(woodParts, rbox(pewW - 0.3, baseH, 0.3, 0.06), 0, baseH / 2, 0.18); // 묵직한 밑 받침
+  put(woodParts, rbox(pewW, 0.12, 0.36, 0.05), 0, plankTop - 0.06, 0.15); // 앉는 판
+  const backG = rbox(pewW, 0.32, 0.1, 0.045); // 등받이 (살짝 뒤로 기울임)
+  backG.rotateX(-0.08);
+  put(darkParts, backG, 0, SEAT_TOP + 0.07, 0.38);
+  const railG = new THREE.CapsuleGeometry(0.05, pewW, 4, 10); // 등받이 위의 둥근 손잡이 봉
+  railG.rotateZ(Math.PI / 2);
+  put(woodParts, railG, 0, SEAT_TOP + 0.25, 0.38);
+  put(woodParts, rbox(pewW - 0.4, 0.14, 0.24, 0.05), 0, 0.07, 0.58); // 장궤틀(뒷줄 사람의 무릎 받침)
+  const endH = SEAT_TOP + 0.27;
+  [-1, 1].forEach((sd) => { // 양쪽 끝 판 + 둥근 팔걸이
+    put(darkParts, rbox(0.14, endH, 0.58, 0.05), sd * (pewW / 2 + 0.07), endH / 2, 0.15);
+    const cap = new THREE.CapsuleGeometry(0.075, 0.44, 4, 10);
+    cap.rotateX(Math.PI / 2);
+    put(darkParts, cap, sd * (pewW / 2 + 0.07), endH, 0.15);
+  });
 
-      const back = new THREE.Mesh(new THREE.BoxGeometry(pewW, 0.45, 0.08), darkWoodMat); // 등받이 (앉은 아바타의 어깨 높이쯤)
-      back.position.set(0, SEAT_TOP + 0.135, 0.37);
-      back.rotation.x = -0.08;
-      pew.add(back);
-
-      const backRail = new THREE.Mesh(new THREE.BoxGeometry(pewW + 0.1, 0.06, 0.12), woodMat);
-      backRail.position.set(0, SEAT_TOP + 0.38, 0.36);
-      pew.add(backRail);
-
-      const kneeler = new THREE.Mesh(new THREE.BoxGeometry(pewW - 0.4, 0.06, 0.18), woodMat);
-      kneeler.position.set(0, 0.1, 0.52);
-      pew.add(kneeler);
-
-      [-1, 1].forEach((sd) => { // 양쪽 끝 판 (의자 다리 역할)
-        const end = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.5), darkWoodMat);
-        end.position.set(sd * (pewW / 2 + 0.04), 0.37, 0.16);
-        pew.add(end);
-      });
-
-      pew.position.set(xRow, 0, zRow);
-      group.add(pew);
-    });
-  }
+  const pewCount = PEW.rows * PEW.xs.length;
+  const pewM = new THREE.Matrix4();
+  [[woodParts, woodMat], [darkParts, darkWoodMat]].forEach(([parts, mat]) => {
+    const flat = parts.map((g) => (g.index ? g.toNonIndexed() : g)); // 둥근 상자는 인덱스가 없어서 모두 맞춤
+    const geo = mergeGeometries(flat, false);
+    parts.forEach((g) => g.dispose());
+    flat.forEach((g) => g.dispose());
+    const inst = new THREE.InstancedMesh(geo, mat, pewCount);
+    let n = 0;
+    for (let row = 0; row < PEW.rows; row++) {
+      PEW.xs.forEach((xRow) => { pewM.makeTranslation(xRow, 0, pewZ(row)); inst.setMatrixAt(n++, pewM); });
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.frustumCulled = false;
+    group.add(inst);
+  });
 
   // ───────── 방석 (의자마다 4개, 눌러서 앉기) ─────────
   const cushionMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1.1, 0.06, 0.32),
+    new RoundedBoxGeometry(1.1, 0.06, 0.32, 2, 0.028),
     new THREE.MeshStandardMaterial({ color: 0x8b1e2b, roughness: 0.8 }),
     SEATS.length
   );

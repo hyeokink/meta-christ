@@ -21,7 +21,7 @@ export function groundY(x, z) {
 // ── 의자(장궤틀 포함 신자석): 한 줄에 방석 4개. 아바타(키 약 1.5)에 맞춘 낮은 의자 ──
 // ── 아바타 몸 비율: (머리 꼭대기 ~ 허리) : (허리 ~ 발바닥) = 5 : 5. 키(머리 꼭대기)는 약 1.52, 어깨 1.02 (figure.js / pose.js 가 같은 값을 씀)
 export const HIP_Y = 0.76; // 허리 = 치마가 시작되는 높이 = 키의 절반
-export const LEG_Y = HIP_Y - 0.1; // 다리 관절(엉덩이) 높이. 허벅지·종아리가 각각 LEG_Y / 2
+export const LEG_Y = HIP_Y; // 다리 관절(엉덩이)은 허리 높이. 허리~무릎 = 무릎~발바닥 = LEG_Y / 2
 // SEAT_TOP: 방석 윗면 높이. 앉으면 허벅지가 방석에 얹히고 종아리는 아래로 내려와 발바닥이 바닥에서 약 7cm 뜸
 export const SEAT_TOP = LEG_Y / 2 + 0.01;
 export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-6.3, 6.3], halfW: 2.9 };

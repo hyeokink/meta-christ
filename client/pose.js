@@ -98,7 +98,7 @@ export function updatePose(parts, ps, st, dt) {
 }
 
 // 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하). 다리를 벌릴수록 엉덩이가 낮아지므로 그만큼 내림.
-const WALK_DROP = 0.1;
+const WALK_DROP = 0.11;
 export function applyWalk(parts, cycle) {
   const swing = Math.sin(cycle) * 0.72;
   parts.leftLegPivot.rotation.x = swing;

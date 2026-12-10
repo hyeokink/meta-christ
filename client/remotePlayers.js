@@ -287,10 +287,10 @@ export class RemotePlayers {
           p.stepIdx = si;
           this.onSound?.('step', Math.hypot(p.x - focus.x, p.z - focus.z), si);
         }
-      } else if (!p.far || st === STATE.SIT) { // 앉은 사람은 멀리서도 다리를 굽힌 자세로 그림 (펴진 다리가 의자를 뚫지 않게)
+      } else if (!p.far || st === STATE.SIT || st === STATE.KNEEL) { // 앉은 사람은 멀리서도 다리를 굽힌 자세로 그림 (펴진 다리가 의자를 뚫지 않게)
         y = updatePose(p.av.parts, p.pose, st === STATE.WALK ? STATE.IDLE : st, dt); // 서 있을 때는 바닥에 딱 붙어 있게
       } else {
-        y = st === STATE.KNEEL ? -0.26 : 0; // 멀리서는 무릎 꿇은 높이만 반영
+        y = 0;
       }
       p.gy += (groundY(p.x, p.z) - p.gy) * Math.min(1, dt * 12); // 단상을 오르내릴 때 부드럽게
       g.position.set(p.x, p.gy + y, p.z);

@@ -19,8 +19,11 @@ export function groundY(x, z) {
 }
 
 // ── 의자(장궤틀 포함 신자석): 한 줄에 방석 4개. 아바타(키 약 1.5)에 맞춘 낮은 의자 ──
-// SEAT_TOP: 방석 윗면 높이. 앉으면 허벅지가 방석에 얹히고 종아리는 아래로 내려와 발이 바닥에 살짝 안 닿음 (pose.js 가 같은 값을 씀)
-export const SEAT_TOP = 0.26;
+// ── 아바타 몸 비율: (머리 꼭대기 ~ 허리) : (허리 ~ 발바닥) = 5 : 5. 키(머리 꼭대기)는 약 1.52, 어깨 1.02 (figure.js / pose.js 가 같은 값을 씀)
+export const HIP_Y = 0.76; // 허리 = 치마가 시작되는 높이 = 키의 절반
+export const LEG_Y = HIP_Y - 0.1; // 다리 관절(엉덩이) 높이. 허벅지·종아리가 각각 LEG_Y / 2
+// SEAT_TOP: 방석 윗면 높이. 앉으면 허벅지가 방석에 얹히고 종아리는 아래로 내려와 발바닥이 바닥에서 약 7cm 뜸
+export const SEAT_TOP = LEG_Y / 2 + 0.01;
 export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-6.3, 6.3], halfW: 2.9 };
 export const SEAT_DX = [-2.1, -0.7, 0.7, 2.1];
 export const pewZ = (row) => PEW.z0 - row * PEW.dz;
@@ -49,7 +52,7 @@ export function candlePos(i) {
 
 // ── 충돌체 ──
 const RECTS = [
-  { x0: -2.65, x1: 2.65, z0: ALTAR_Z - 0.65, z1: ALTAR_Z + 1.65 }, // 제단 본체
+  { x0: -1.8, x1: 1.8, z0: ALTAR_Z - 0.25, z1: ALTAR_Z + 1.25 }, // 제단 본체 (아바타 키에 맞춰 줄임)
 ];
 for (let row = 0; row < PEW.rows; row++) {
   PEW.xs.forEach((xr) => {
@@ -57,8 +60,7 @@ for (let row = 0; row < PEW.rows; row++) {
   });
 }
 const CIRCLES = [
-  { x: -2.8, z: ALTAR_Z + 0.2, r: 0.4 }, { x: 2.8, z: ALTAR_Z + 0.2, r: 0.4 },     // 제단 큰 촛대
-  { x: -1.75, z: ALTAR_Z + 0.85, r: 0.3 }, { x: 1.75, z: ALTAR_Z + 0.85, r: 0.3 },
+  { x: -2.4, z: ALTAR_Z + 0.2, r: 0.3 }, { x: 2.4, z: ALTAR_Z + 0.2, r: 0.3 },     // 제단 옆 촛대 (제단 위의 작은 초는 충돌 없음)
   { x: -12.4, z: 22.4, r: 0.55 }, { x: 12.4, z: 22.4, r: 0.55 },                     // 성가대석 기둥
 ];
 for (let i = 0; i < SLOTS; i++) { const p = candlePos(i); CIRCLES.push({ x: p.x, z: p.z, r: 0.22 }); }

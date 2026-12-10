@@ -306,40 +306,43 @@ export function createCathedral() {
 
   const altarBaseY = 1.05;
 
-  const altarBody = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.3, 1.9), woodMat);
-  altarBody.position.set(0, altarBaseY + 0.65, altarZ + 0.5);
+  // 제단: 아바타(키 약 1.5)의 허리~가슴 높이. 윗면이 단상 바닥에서 0.9
+  const altarTopY = altarBaseY + 0.9;
+
+  const altarBody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.8, 1.3), woodMat);
+  altarBody.position.set(0, altarBaseY + 0.4, altarZ + 0.5);
   group.add(altarBody);
 
-  const altarTopSlab = new THREE.Mesh(new THREE.BoxGeometry(5.05, 0.18, 2.15), darkWoodMat);
-  altarTopSlab.position.set(0, altarBaseY + 1.35, altarZ + 0.5);
+  const altarTopSlab = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 1.5), darkWoodMat);
+  altarTopSlab.position.set(0, altarTopY - 0.06, altarZ + 0.5);
   group.add(altarTopSlab);
 
   const altarCloth = new THREE.Mesh(
-    new THREE.BoxGeometry(4.92, 0.38, 2.02),
+    new THREE.BoxGeometry(3.48, 0.26, 1.38),
     new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.72 })
   );
-  altarCloth.position.set(0, altarBaseY + 1.24, altarZ + 0.5);
+  altarCloth.position.set(0, altarBaseY + 0.7, altarZ + 0.5);
   group.add(altarCloth);
 
-  const bibleCover = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.44), darkWoodMat);
-  bibleCover.position.set(-0.9, altarBaseY + 1.48, altarZ + 0.65);
+  const bibleCover = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.32), darkWoodMat);
+  bibleCover.position.set(-0.6, altarTopY + 0.03, altarZ + 0.6);
   bibleCover.rotation.y = 0.25;
   group.add(bibleCover);
 
   const biblePages = new THREE.Mesh(
-    new THREE.BoxGeometry(0.56, 0.06, 0.38),
+    new THREE.BoxGeometry(0.4, 0.04, 0.28),
     new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.8 })
   );
-  biblePages.position.set(-0.9, altarBaseY + 1.52, altarZ + 0.65);
+  biblePages.position.set(-0.6, altarTopY + 0.08, altarZ + 0.6);
   biblePages.rotation.y = 0.25;
   group.add(biblePages);
 
-  const chaliceCup = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.08, 0.22, 16), goldMat);
-  chaliceCup.position.set(0.85, altarBaseY + 1.66, altarZ + 0.55);
+  const chaliceCup = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.05, 0.14, 16), goldMat);
+  chaliceCup.position.set(0.6, altarTopY + 0.2, altarZ + 0.55);
   group.add(chaliceCup);
 
-  const chaliceStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.14, 0.24, 14), goldMat);
-  chaliceStem.position.set(0.85, altarBaseY + 1.52, altarZ + 0.55);
+  const chaliceStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.09, 0.15, 14), goldMat);
+  chaliceStem.position.set(0.6, altarTopY + 0.075, altarZ + 0.55);
   group.add(chaliceStem);
 
   const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.34, 7.6, 0.34), goldMat);
@@ -356,17 +359,17 @@ export function createCathedral() {
 
   // 제단 촛대: 황동 촛대 + 녹은 밀랍 초 + 일렁이는 실제 불꽃 (candleParts.js)
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xc79a3a, metalness: 0.55, roughness: 0.3 });
-  function addDetailCandle(x, z, scale = 1) {
+  function addDetailCandle(x, z, scale = 1, y = altarBaseY) {
     const { group: set, flame } = createCandleOnStick({ scale, lit: true, waxHeight: 0.8, waxR: 0.1, stickMat: brassMat });
-    set.position.set(x, altarBaseY, z);
+    set.position.set(x, y, z);
     group.add(set);
     flames.push(flame);
   }
 
-  addDetailCandle(-2.8, altarZ + 0.2, 1.15);
-  addDetailCandle(2.8, altarZ + 0.2, 1.15);
-  addDetailCandle(-1.75, altarZ + 0.85, 0.85);
-  addDetailCandle(1.75, altarZ + 0.85, 0.85);
+  addDetailCandle(-2.4, altarZ + 0.2, 0.5); // 제단 옆 바닥의 큰 촛대 (높이 약 1.1)
+  addDetailCandle(2.4, altarZ + 0.2, 0.5);
+  addDetailCandle(-1.3, altarZ + 0.5, 0.25, altarTopY); // 제단 위의 작은 초
+  addDetailCandle(1.3, altarZ + 0.5, 0.25, altarTopY);
 
   // ───────── 신자석 의자: 아바타(키 약 1.5)에 맞춘 낮은 의자 ─────────
   // 방석 윗면 = SEAT_TOP(world.js). 앉으면 허벅지가 방석에 얹히고 종아리는 앞으로 내려옴 (좌석 위치는 world.js 의 SEATS)
@@ -382,13 +385,13 @@ export function createCathedral() {
       seat.position.set(0, plankTop - 0.04, 0.15);
       pew.add(seat);
 
-      const back = new THREE.Mesh(new THREE.BoxGeometry(pewW, 0.55, 0.08), darkWoodMat); // 등받이
-      back.position.set(0, 0.55, 0.37);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(pewW, 0.45, 0.08), darkWoodMat); // 등받이 (앉은 아바타의 어깨 높이쯤)
+      back.position.set(0, SEAT_TOP + 0.135, 0.37);
       back.rotation.x = -0.08;
       pew.add(back);
 
       const backRail = new THREE.Mesh(new THREE.BoxGeometry(pewW + 0.1, 0.06, 0.12), woodMat);
-      backRail.position.set(0, 0.84, 0.36);
+      backRail.position.set(0, SEAT_TOP + 0.38, 0.36);
       pew.add(backRail);
 
       const kneeler = new THREE.Mesh(new THREE.BoxGeometry(pewW - 0.4, 0.06, 0.18), woodMat);
@@ -396,8 +399,8 @@ export function createCathedral() {
       pew.add(kneeler);
 
       [-1, 1].forEach((sd) => { // 양쪽 끝 판 (의자 다리 역할)
-        const end = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.5), darkWoodMat);
-        end.position.set(sd * (pewW / 2 + 0.04), 0.39, 0.16);
+        const end = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.5), darkWoodMat);
+        end.position.set(sd * (pewW / 2 + 0.04), 0.37, 0.16);
         pew.add(end);
       });
 

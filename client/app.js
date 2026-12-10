@@ -375,10 +375,22 @@ function setRayFromClient(clientX, clientY) {
   pointerNdc.y = -(clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNdc, camera);
 }
+// 단상(계단) 위를 눌렀을 때도 '그 높이의 바닥'을 누른 것으로 계산함.
+// 예전에는 높이 0 평면과만 교차시켜서, 단상 위를 눌러도 시선 방향 뒤쪽의 '단상 밑 땅'이 눌린 것으로 계산돼 엉뚱한 곳으로 이동했음.
+const GROUND_LEVELS = [1.05, 0.7, 0.4]; // world.js groundY 가 돌려주는 단상 높이들 (높은 것부터)
+const levelPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function intersectFloor(clientX, clientY) {
   setRayFromClient(clientX, clientY);
   const hitPoint = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
+  for (const h of GROUND_LEVELS) {
+    levelPlane.constant = -h;
+    if (!raycaster.ray.intersectPlane(levelPlane, hitPoint)) continue;
+    if (Math.abs(groundY(hitPoint.x, hitPoint.z) - h) > 0.01) continue; // 그 높이의 바닥이 그 자리에는 없음
+    clampToCathedral(hitPoint);
+    hitPoint.y = 0;
+    return hitPoint;
+  }
+  if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) { // 일반 바닥(높이 0)
     clampToCathedral(hitPoint);
     hitPoint.y = 0;
     return hitPoint;

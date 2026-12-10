@@ -3,16 +3,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { normalizeLook, OUTFITS, HAIR_COLORS, HAIR_STYLES, SKIN_COLORS, ROBE_COLORS, ACCESSORIES, GLASSES } from './looks.js';
 import { FOLD } from './pose.js';
 import { fabricMat, scaleUV } from './fabric.js';
+import { HIP_Y, LEG_Y } from './world.js';
 
 // 수녀·사제·수사 피규어 아바타. 내 아바타(avatar.js)와 다른 사람(avatarLite.js)이 같은 모양을 씁니다.
 //  · 지오메트리는 전부 캐시해서 공유 (userData.shared) → 여러 명이어도 가볍고, 해제(dispose)할 때 건드리지 않음
 //  · shared=true 면 재질도 색별로 공유(다른 사람용), false 면 이 아바타 전용 재질(내 아바타용)
 //  · full=true 면 눈을 따로 만들어 기도할 때 감을 수 있게 함 (다른 사람은 눈이 얼굴에 합쳐져 있음)
-// 좌표: 바닥 y=0, 앞쪽 +z. 키 약 1.5. 허리(HIP) 0.6, 어깨 1.02, 머리 중심 1.30.
+// 좌표: 바닥 y=0, 앞쪽 +z. 키 약 1.5. 허리(HIP) 0.76, 어깨 1.02, 머리 중심 1.30.
 
-export const HIP = 0.6;
-export const LEG_Y = 0.5;
-const THIGH = 0.25; // 허벅지 길이 (엉덩이 관절 → 무릎). 종아리+신발은 LEG_Y - THIGH = 0.25
+export const HIP = HIP_Y; // 허리 높이 = 키(머리 꼭대기 약 1.52)의 절반 → 상체(머리~허리) : 하체(허리~발) = 5 : 5
+export { LEG_Y }; // 다리 관절(엉덩이) 높이 (world.js)
+const THIGH = LEG_Y / 2; // 허벅지 길이 (엉덩이 관절 → 무릎). 종아리+신발도 같은 길이
 const SHOULDER_Y = 1.02;
 const HEAD_Y = 1.3;
 const A = 0.2, B = 0.215, C = 0.205; // 머리 반지름 (가로·세로·앞뒤)
@@ -88,15 +89,22 @@ function rAt(pts, y) { // [반지름, y] 목록(y 오름차순)에서 y 높이�
 
 // ───────── 몸 모양 (반지름, 절대 높이) ─────────
 const T = { // 윗몸(허리~목)
-  nun: [[0.157, 0.6], [0.152, 0.72], [0.158, 0.86], [0.17, 0.97], [0.166, 1.02], [0.12, 1.05], [0.072, 1.078]],
-  priest: [[0.154, 0.6], [0.15, 0.72], [0.158, 0.86], [0.17, 0.97], [0.166, 1.02], [0.115, 1.05], [0.066, 1.074]],
+  nun: [[0.155, HIP], [0.158, 0.86], [0.17, 0.97], [0.166, 1.02], [0.12, 1.05], [0.072, 1.078]],
+  priest: [[0.152, HIP], [0.158, 0.86], [0.17, 0.97], [0.166, 1.02], [0.115, 1.05], [0.066, 1.074]],
 };
 T.friar = T.priest.map(([r, y]) => [r * 1.04, y]);
-const S = { // 치마자락(바닥~허리 조금 위). 수녀는 퍼지는 치마, 사제는 곧은 수단
+const S0 = { // 치마자락 기본 모양(바닥~허리 조금 위). 수녀는 퍼지는 치마, 사제는 곧은 수단
   nun: [[0.292, 0.05], [0.288, 0.1], [0.272, 0.22], [0.236, 0.36], [0.196, 0.48], [0.166, 0.57], [0.152, 0.62], [0.146, 0.66]],
   priest: [[0.215, 0.09], [0.213, 0.15], [0.203, 0.3], [0.184, 0.45], [0.163, 0.55], [0.152, 0.62], [0.146, 0.66]],
   friar: [[0.235, 0.07], [0.232, 0.13], [0.218, 0.28], [0.195, 0.44], [0.168, 0.56], [0.153, 0.62], [0.146, 0.66]],
 };
+// 허리가 올라간 만큼 치마를 위아래로 늘여서 밑단은 그대로, 윗단은 허리 조금 위(HIP + 0.06)에 오게 함
+const stretchS = (pts) => {
+  const h = pts[0][1];
+  const k = (HIP + 0.06 - h) / (pts[pts.length - 1][1] - h);
+  return pts.map(([r, y]) => [r, h + (y - h) * k]);
+};
+const S = { nun: stretchS(S0.nun), priest: stretchS(S0.priest), friar: stretchS(S0.friar) };
 const bodyR = (o, y) => (y >= HIP ? rAt(T[o], y) : rAt(S[o], y));
 
 // ───────── 머리 표면 위의 점 (머리 중심 기준) ─────────
@@ -226,7 +234,7 @@ const skirtGeo = (o) => cached(`skirt:${o}`, () => {
   const prof = profileFn(S[o]);
   const at = (inset) => (u, v) => {
     const p = prof(v); const th = u * PI * 2;
-    const r = (p.x - inset) * (1 + base * Math.pow(clamp01((0.6 - p.y) / (0.6 - hem)), 1.1) * Math.sin(th * folds));
+    const r = (p.x - inset) * (1 + base * Math.pow(clamp01((HIP - p.y) / (HIP - hem)), 1.1) * Math.sin(th * folds));
     return V(r * Math.sin(th), p.y - HIP, r * Math.cos(th) * DEPTH);
   };
   return scaleUV(cloth({ nu: 48, nv: 10, outer: at(0), inner: at(0.012), rim: { bottom: true } }), 5, 2);
@@ -285,10 +293,10 @@ function trimGeo(part, o, robeIdx, acc) {
       const th = 1.15;
       const at = (y, e) => { const r = rAt(S[o], y) + e; return [r * Math.sin(th), y, r * Math.cos(th) * DEPTH]; };
       for (let i = 0; i <= 11; i++) {
-        const [x, y, z] = at(0.64 - (i / 11) * 0.34, 0.016);
+        const [x, y, z] = at(HIP + 0.04 - (i / 11) * 0.34, 0.016);
         add(sph(0.0105, 0.0105, 0.0105, 6).translate(x, y, z), 0x5a3a28);
       }
-      const [cx, cy, cz] = at(0.255, 0.016);
+      const [cx, cy, cz] = at(HIP - 0.345, 0.016);
       add(new THREE.BoxGeometry(0.012, 0.05, 0.009).rotateY(th).translate(cx, cy, cz), GOLD);
       add(new THREE.BoxGeometry(0.034, 0.012, 0.009).rotateY(th).translate(cx, cy + 0.012, cz), GOLD);
     }
@@ -303,8 +311,8 @@ function trimGeo(part, o, robeIdx, acc) {
         crossAt(0, 0.9, pts[3].z + 0.004);
       }
       if (o === 'friar') {
-        add(new THREE.TorusGeometry(bodyR(o, 0.74) + 0.004, 0.011, 6, 28).rotateX(PI / 2).scale(1, 1, DEPTH).translate(0, 0.74, 0), 0xe8dcc0); // 허리 밧줄
-        [0.04, 0.068].forEach((x, i) => add(new THREE.CylinderGeometry(0.008, 0.008, 0.2 - i * 0.03, 6).translate(x, 0.62, zf(0.7, 0.012)), 0xe8dcc0));
+        add(new THREE.TorusGeometry(bodyR(o, HIP + 0.08) + 0.004, 0.011, 6, 28).rotateX(PI / 2).scale(1, 1, DEPTH).translate(0, HIP + 0.08, 0), 0xe8dcc0); // 허리 밧줄
+        [0.04, 0.068].forEach((x, i) => add(new THREE.CylinderGeometry(0.008, 0.008, 0.2 - i * 0.03, 6).translate(x, HIP - 0.02, zf(HIP + 0.04, 0.012)), 0xe8dcc0));
         add(sph(0.14, 0.085, 0.09, 10).translate(0, 1.035, -0.12), robe.clone().multiplyScalar(0.85).getHex()); // 등 뒤 두건
       }
     }

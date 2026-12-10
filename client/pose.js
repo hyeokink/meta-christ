@@ -5,7 +5,7 @@
 //  - eyes: 눈 메시 배열 (userData.openY 가 뜬 상태의 세로 크기)
 //  - leftKnee/rightKnee: 무릎 관절. 앉으면 굽혀서 종아리가 아래로 내려옴
 import { STATE } from './shared/protocol.js';
-import { SEAT_TOP } from './world.js';
+import { SEAT_TOP, HIP_Y, LEG_Y } from './world.js';
 
 export const WALK_RATE = 8.0; // 걸음 주기(rad/s). 이동 속도 4.6 에 맞춘 값
 
@@ -18,7 +18,13 @@ const PRAY = { shoulderX: -0.9, shoulderZ: 0.095, elbowX: -1.474, elbowZ: 0.816,
 // 엉덩이 관절(서 있을 때 바닥 위 0.5)이 방석 윗면보다 허벅지 반지름(0.06)만큼 위에 오도록 몸을 내림.
 const SIT_HIP = -1.5;
 const SIT_KNEE = 1.45;
-const SIT_DY = SEAT_TOP + 0.06 - 0.5;
+const SIT_DY = SEAT_TOP + 0.06 - LEG_Y;
+// 앉았을 때 치마 길이 배율: 치마 밑단이 방석 윗면 바로 아래에 오도록
+const SIT_SKIRT = (HIP_Y + SIT_DY - (SEAT_TOP - 0.02)) / (HIP_Y - 0.07);
+// 무릎 꿇기: 뒤로 젖힌 곧은 다리의 끝이 바닥에 닿도록 몸을 내림
+const KNEEL_LEG = 1.2;
+const KNEEL_DY = 0.03 - LEG_Y * (1 - Math.cos(KNEEL_LEG));
+const KNEEL_SKIRT = (HIP_Y + KNEEL_DY - 0.03) / (HIP_Y - 0.07);
 
 export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0, fold: 1, t: 0 });
 export const resetPose = (ps) => {
@@ -49,7 +55,7 @@ export function updatePose(parts, ps, st, dt) {
 
   const f = ps.fold;
   const hands = ps.pray;
-  const legs = ps.sit * SIT_HIP + ps.kneel * 1.2;
+  const legs = ps.sit * SIT_HIP + ps.kneel * KNEEL_LEG;
   const knee = ps.sit * SIT_KNEE;
   const armsX = f * FOLD.shoulderX + hands * PRAY.shoulderX;
   const waist = ps.bow * 0.95 + ps.pray * PRAY.waist;
@@ -82,17 +88,17 @@ export function updatePose(parts, ps, st, dt) {
   parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);
   parts.upper.rotation.z = ease(parts.upper.rotation.z, -0.13 * ps.greet, dt);
   if (parts.robe) { // 치마자락: 앉으면 방석 높이까지, 무릎 꿇으면 바닥까지 짧아짐
-    const target = 1 - 0.69 * ps.sit - 0.44 * ps.kneel;
+    const target = 1 - (1 - SIT_SKIRT) * ps.sit - (1 - KNEEL_SKIRT) * ps.kneel;
     parts.robe.scale.y = ease(parts.robe.scale.y, target, dt);
     parts.robe.rotation.x = ease(parts.robe.rotation.x, 0, dt);
   }
   setEyes(parts, ps.closed);
 
-  return ps.sit * SIT_DY + ps.kneel * -0.26; // 앉으면 엉덩이가 방석 위에 얹히는 높이로 내려감
+  return ps.sit * SIT_DY + ps.kneel * KNEEL_DY; // 앉으면 엉덩이가 방석 위에 얹히는 높이로 내려감
 }
 
 // 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하). 다리를 벌릴수록 엉덩이가 낮아지므로 그만큼 내림.
-const WALK_DROP = 0.08;
+const WALK_DROP = 0.1;
 export function applyWalk(parts, cycle) {
   const swing = Math.sin(cycle) * 0.72;
   parts.leftLegPivot.rotation.x = swing;

@@ -12,6 +12,7 @@ import { fabricMat, scaleUV } from './fabric.js';
 
 export const HIP = 0.6;
 export const LEG_Y = 0.5;
+const THIGH = 0.25; // 허벅지 길이 (엉덩이 관절 → 무릎). 종아리+신발은 LEG_Y - THIGH = 0.25
 const SHOULDER_Y = 1.02;
 const HEAD_Y = 1.3;
 const A = 0.2, B = 0.215, C = 0.205; // 머리 반지름 (가로·세로·앞뒤)
@@ -248,8 +249,14 @@ const armForeGeo = (o) => cached(`armF:${o}`, () => {
 });
 // 손: 둥근 장갑 모양 한 덩어리. 소매 끝에서 바로 나와(손목이 거의 안 보임) 두 손이 같은 자리에서 포개지면 한 손처럼 보임
 const handGeo = () => cached('hand', () => sph(0.05, 0.056, 0.046, 12).translate(0, -FORE + 0.005, 0));
-const legGeo = () => cached('leg', () => new THREE.CylinderGeometry(0.062, 0.058, 0.46, 8).translate(0, -0.23, 0));
-const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -LEG_Y + 0.04, 0.05));
+// 다리: 허벅지(엉덩이 관절에서 아래로) + 무릎 관절 + 종아리·신발. 앉으면 무릎이 굽혀짐
+const SHIN = LEG_Y - THIGH; // 무릎 → 발바닥 (0.25)
+const thighGeo = () => cached('thigh', () => new THREE.CylinderGeometry(0.062, 0.06, THIGH, 8).translate(0, -THIGH / 2, 0));
+const shinGeo = () => cached('shin', () => mergeGeometries([
+  sph(0.06, 0.06, 0.06, 8), // 무릎 관절(이음매가 벌어져 보이지 않게)
+  new THREE.CylinderGeometry(0.06, 0.056, SHIN - 0.04, 8).translate(0, -(SHIN - 0.04) / 2, 0),
+], false));
+const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -SHIN + 0.04, 0.05));
 const packGeo = () => cached('pack', () => new THREE.BoxGeometry(0.2, 0.26, 0.1).translate(0, 0.86 - HIP, -0.19));
 const ringGeo = (sq) => cached(`ring:${sq}`, () => (sq ? new THREE.TorusGeometry(0.05, 0.006, 4, 4).rotateZ(PI / 4) : new THREE.TorusGeometry(0.05, 0.006, 6, 18)));
 const bridgeGeo = () => cached('bridge', () => new THREE.BoxGeometry(0.05, 0.008, 0.008));
@@ -365,17 +372,23 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
   add(robeG, skirtGeo(o), robe);
   addTrim(robeG, 'low');
 
-  // 다리: 수도복 속에 가려지고, 걸을 때 신발만 치마 밑으로 나옴
+  // 다리: 수도복 속에 가려지고, 걸을 때 신발만 치마 밑으로 나옴. 엉덩이 관절(pivot) → 허벅지 / 무릎(knee) → 종아리·신발
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, LEG_Y, 0);
-    add(pivot, legGeo(), robe);
-    add(pivot, shoeGeo(), shoe);
+    add(pivot, thighGeo(), robe);
+    const knee = new THREE.Group();
+    knee.position.set(0, -THIGH, 0);
+    add(knee, shinGeo(), robe);
+    add(knee, shoeGeo(), shoe);
+    pivot.add(knee);
     group.add(pivot);
-    return pivot;
+    return { pivot, knee };
   };
-  const leftLegPivot = makeLeg(-0.075);
-  const rightLegPivot = makeLeg(0.075);
+  const legL = makeLeg(-0.075);
+  const legR = makeLeg(0.075);
+  const leftLegPivot = legL.pivot;
+  const rightLegPivot = legR.pivot;
 
   // 상체
   const upper = new THREE.Group();
@@ -447,7 +460,7 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
     parts: {
       upper, headGroup, robe: robeG,
       leftArmPivot: armL.pivot, rightArmPivot: armR.pivot, leftElbow: armL.elbow, rightElbow: armR.elbow,
-      leftLegPivot, rightLegPivot, eyes, eyeShines,
+      leftLegPivot, rightLegPivot, leftKnee: legL.knee, rightKnee: legR.knee, eyes, eyeShines,
     },
     materials: { skin, robe, hair },
     details,

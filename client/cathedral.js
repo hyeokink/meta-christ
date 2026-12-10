@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createCathedralMaterials, createOrnamentTexture } from './textures.js';
 import { createRoseWindowTexture } from './glass.js'; // 성경 장면 스테인드글라스 15점 + 장미창
-import { SEATS } from './world.js';
+import { SEATS, PEW, pewZ, SEAT_TOP } from './world.js';
 import { createCandleOnStick } from './candleParts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -368,32 +368,37 @@ export function createCathedral() {
   addDetailCandle(-1.75, altarZ + 0.85, 0.85);
   addDetailCandle(1.75, altarZ + 0.85, 0.85);
 
-  for (let row = 0; row < 10; row++) {
-    const zRow = 24 - row * 4.4;
-    [-7.4, 7.4].forEach((xRow) => {
+  // ───────── 신자석 의자: 아바타(키 약 1.5)에 맞춘 낮은 의자 ─────────
+  // 방석 윗면 = SEAT_TOP(world.js). 앉으면 허벅지가 방석에 얹히고 종아리는 앞으로 내려옴 (좌석 위치는 world.js 의 SEATS)
+  // 의자 좌표(의자 줄 중심 기준): 방석 앞 가장자리 z≈-0.03, 등받이 z≈0.37, 뒤쪽(z≈0.52)에 뒷줄 사람의 장궤틀
+  const pewW = PEW.halfW * 2;
+  const plankTop = SEAT_TOP - 0.06; // 방석 두께 0.06
+  for (let row = 0; row < PEW.rows; row++) {
+    const zRow = pewZ(row);
+    PEW.xs.forEach((xRow) => {
       const pew = new THREE.Group();
 
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 0.72), woodMat);
-      seat.position.set(0, 0.56, 0);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(pewW, 0.08, 0.36), woodMat); // 앉는 판
+      seat.position.set(0, plankTop - 0.04, 0.15);
       pew.add(seat);
 
-      const back = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.72, 0.11), darkWoodMat);
-      back.position.set(0, 0.92, 0.3);
-      back.rotation.x = -0.1;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(pewW, 0.55, 0.08), darkWoodMat); // 등받이
+      back.position.set(0, 0.55, 0.37);
+      back.rotation.x = -0.08;
       pew.add(back);
 
-      const backRail = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.08, 0.16), woodMat);
-      backRail.position.set(0, 1.29, 0.26);
+      const backRail = new THREE.Mesh(new THREE.BoxGeometry(pewW + 0.1, 0.06, 0.12), woodMat);
+      backRail.position.set(0, 0.84, 0.36);
       pew.add(backRail);
 
-      const kneeler = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.09, 0.26), woodMat);
-      kneeler.position.set(0, 0.19, 0.5);
+      const kneeler = new THREE.Mesh(new THREE.BoxGeometry(pewW - 0.4, 0.06, 0.18), woodMat);
+      kneeler.position.set(0, 0.1, 0.52);
       pew.add(kneeler);
 
-      [-3.2, 0, 3.2].forEach((legX) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.12, 0.74), darkWoodMat);
-        leg.position.set(legX, 0.56, 0.05);
-        pew.add(leg);
+      [-1, 1].forEach((sd) => { // 양쪽 끝 판 (의자 다리 역할)
+        const end = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.5), darkWoodMat);
+        end.position.set(sd * (pewW / 2 + 0.04), 0.39, 0.16);
+        pew.add(end);
       });
 
       pew.position.set(xRow, 0, zRow);
@@ -403,12 +408,12 @@ export function createCathedral() {
 
   // ───────── 방석 (의자마다 4개, 눌러서 앉기) ─────────
   const cushionMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1.3, 0.09, 0.6),
+    new THREE.BoxGeometry(1.1, 0.06, 0.32),
     new THREE.MeshStandardMaterial({ color: 0x8b1e2b, roughness: 0.8 }),
     SEATS.length
   );
   const cm = new THREE.Matrix4();
-  SEATS.forEach((s, i) => { cm.makeTranslation(s.x, 0.665, s.z - 0.05); cushionMesh.setMatrixAt(i, cm); });
+  SEATS.forEach((s, i) => { cm.makeTranslation(s.x, SEAT_TOP - 0.03, s.z); cushionMesh.setMatrixAt(i, cm); });
   cushionMesh.instanceMatrix.needsUpdate = true;
   group.add(cushionMesh);
 

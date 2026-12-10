@@ -18,9 +18,11 @@ export function groundY(x, z) {
   return h;
 }
 
-// ── 의자(장궤틀 포함 신자석): 한 줄에 방석 4개 ──
-export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-7.4, 7.4], halfW: 3.7 };
-export const SEAT_DX = [-2.7, -0.9, 0.9, 2.7];
+// ── 의자(장궤틀 포함 신자석): 한 줄에 방석 4개. 아바타(키 약 1.5)에 맞춘 낮은 의자 ──
+// SEAT_TOP: 방석 윗면 높이. 앉으면 허벅지가 방석에 얹히고 종아리는 아래로 내려와 발이 바닥에 살짝 안 닿음 (pose.js 가 같은 값을 씀)
+export const SEAT_TOP = 0.26;
+export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-6.3, 6.3], halfW: 2.9 };
+export const SEAT_DX = [-2.1, -0.7, 0.7, 2.1];
 export const pewZ = (row) => PEW.z0 - row * PEW.dz;
 export const seatRow = (id) => Math.floor(id / (PEW.xs.length * SEAT_DX.length));
 
@@ -29,7 +31,7 @@ export const SEATS = [];
 for (let row = 0; row < PEW.rows; row++) {
   PEW.xs.forEach((xr) => {
     SEAT_DX.forEach((dx) => {
-      SEATS.push({ id: SEATS.length, x: xr + dx, z: pewZ(row) + 0.05, ax: xr + dx, az: pewZ(row) - 1.3 });
+      SEATS.push({ id: SEATS.length, x: xr + dx, z: pewZ(row) + 0.15, ax: xr + dx, az: pewZ(row) - 1.3 });
     });
   });
 }

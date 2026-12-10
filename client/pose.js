@@ -1,9 +1,11 @@
 // 포즈 공용 모듈.
-// parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftElbow, rightElbow, leftLegPivot, rightLegPivot, robe, eyes, eyeShines }
+// parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftElbow, rightElbow, leftLegPivot, rightLegPivot, leftKnee, rightKnee, robe, eyes, eyeShines }
 //  - upper: 허리에서 숙이는 상체 그룹 (몸통·머리·팔)
 //  - robe: 허리 아래 치마자락(수도복). 앉거나 무릎 꿇으면 짧아짐
 //  - eyes: 눈 메시 배열 (userData.openY 가 뜬 상태의 세로 크기)
+//  - leftKnee/rightKnee: 무릎 관절. 앉으면 굽혀서 종아리가 아래로 내려옴
 import { STATE } from './shared/protocol.js';
+import { SEAT_TOP } from './world.js';
 
 export const WALK_RATE = 8.0; // 걸음 주기(rad/s). 이동 속도 4.6 에 맞춘 값
 
@@ -11,6 +13,12 @@ export const WALK_RATE = 8.0; // 걸음 주기(rad/s). 이동 속도 4.6 에 맞
 export const FOLD = { shoulderX: -0.303, shoulderZ: 0.048, elbowX: -0.655, elbowZ: 0.858 }; // 팔꿈치는 살짝 벌리고, 두 손은 배 앞 한 점(가운데)에 완전히 포개짐
 // 기도 자세(최종 모습): 팔꿈치를 굽혀 두 손이 턱 아래·가슴 앞에서 맞닿고 고개를 숙임
 const PRAY = { shoulderX: -0.9, shoulderZ: 0.095, elbowX: -1.474, elbowZ: 0.816, waist: 0, head: 0.5 }; // 팔꿈치는 몸에서 떨어져 있고 두 손이 가운데서 포개짐
+
+// 앉기: 허벅지는 앞으로 수평(엉덩이 관절 -1.5), 무릎을 굽혀 종아리는 아래로(무릎 +1.45).
+// 엉덩이 관절(서 있을 때 바닥 위 0.5)이 방석 윗면보다 허벅지 반지름(0.06)만큼 위에 오도록 몸을 내림.
+const SIT_HIP = -1.5;
+const SIT_KNEE = 1.45;
+const SIT_DY = SEAT_TOP + 0.06 - 0.5;
 
 export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0, fold: 1, t: 0 });
 export const resetPose = (ps) => {
@@ -41,7 +49,8 @@ export function updatePose(parts, ps, st, dt) {
 
   const f = ps.fold;
   const hands = ps.pray;
-  const legs = ps.sit * -1.4 + ps.kneel * 1.2;
+  const legs = ps.sit * SIT_HIP + ps.kneel * 1.2;
+  const knee = ps.sit * SIT_KNEE;
   const armsX = f * FOLD.shoulderX + hands * PRAY.shoulderX;
   const waist = ps.bow * 0.95 + ps.pray * PRAY.waist;
   const head = ps.pray * PRAY.head + ps.bow * 0.12 + ps.kneel * 0.15;
@@ -53,6 +62,10 @@ export function updatePose(parts, ps, st, dt) {
 
   parts.leftLegPivot.rotation.x = ease(parts.leftLegPivot.rotation.x, legs, dt);
   parts.rightLegPivot.rotation.x = ease(parts.rightLegPivot.rotation.x, legs, dt);
+  if (parts.leftKnee) {
+    parts.leftKnee.rotation.x = ease(parts.leftKnee.rotation.x, knee, dt);
+    parts.rightKnee.rotation.x = ease(parts.rightKnee.rotation.x, knee, dt);
+  }
   parts.leftArmPivot.rotation.x = ease(parts.leftArmPivot.rotation.x, armsX + ps.greet * 0.3, dt);
   parts.rightArmPivot.rotation.x = ease(parts.rightArmPivot.rotation.x, armsX, dt);
   parts.leftArmPivot.rotation.z = ease(parts.leftArmPivot.rotation.z, inZ - ps.greet * 2.3 + wave, dt);
@@ -69,13 +82,13 @@ export function updatePose(parts, ps, st, dt) {
   parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);
   parts.upper.rotation.z = ease(parts.upper.rotation.z, -0.13 * ps.greet, dt);
   if (parts.robe) { // 치마자락: 앉으면 방석 높이까지, 무릎 꿇으면 바닥까지 짧아짐
-    const target = 1 - 0.71 * ps.sit - 0.44 * ps.kneel;
+    const target = 1 - 0.69 * ps.sit - 0.44 * ps.kneel;
     parts.robe.scale.y = ease(parts.robe.scale.y, target, dt);
     parts.robe.rotation.x = ease(parts.robe.rotation.x, 0, dt);
   }
   setEyes(parts, ps.closed);
 
-  return ps.sit * 0.22 + ps.kneel * -0.26; // 앉으면 방석 위로 올라감
+  return ps.sit * SIT_DY + ps.kneel * -0.26; // 앉으면 엉덩이가 방석 위에 얹히는 높이로 내려감
 }
 
 // 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하). 다리를 벌릴수록 엉덩이가 낮아지므로 그만큼 내림.
@@ -84,6 +97,10 @@ export function applyWalk(parts, cycle) {
   const swing = Math.sin(cycle) * 0.72;
   parts.leftLegPivot.rotation.x = swing;
   parts.rightLegPivot.rotation.x = -swing;
+  if (parts.leftKnee) { // 뒤로 젖혀지는 다리는 무릎을 살짝 굽힘
+    parts.leftKnee.rotation.x = Math.max(0, swing) * 0.9;
+    parts.rightKnee.rotation.x = Math.max(0, -swing) * 0.9;
+  }
   parts.leftArmPivot.rotation.x = -swing * 0.85;
   parts.rightArmPivot.rotation.x = swing * 0.85;
   parts.leftArmPivot.rotation.z *= 0.7;

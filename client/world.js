@@ -21,9 +21,16 @@ export function groundY(x, z) {
 // ── 의자(장궤틀 포함 신자석): 한 줄에 방석 4개. 아바타(키 약 1.5)에 맞춘 낮은 의자 ──
 // ── 아바타 몸 비율: (머리 꼭대기 ~ 허리) : (허리 ~ 발바닥) = 5 : 5. 키(머리 꼭대기)는 약 1.52, 어깨 1.02 (figure.js / pose.js 가 같은 값을 씀)
 export const HIP_Y = 0.76; // 허리 = 치마가 시작되는 높이 = 키의 절반
-export const LEG_Y = HIP_Y; // 다리 관절(엉덩이)은 허리 높이. 허리~무릎 = 무릎~발바닥 = LEG_Y / 2
+export const LEG_Y = HIP_Y - 0.1; // 다리 관절(엉덩이) 높이: 허리보다 조금 아래
+export const KNEE_Y = HIP_Y / 2; // 무릎 높이 → 허리~무릎 = 무릎~발바닥 (둘 다 0.38)
+export const THIGH_LEN = LEG_Y - KNEE_Y; // 다리 관절 ~ 무릎 (0.28)
+export const SHIN_LEN = KNEE_Y; // 무릎 ~ 발바닥 (0.38)
 // SEAT_TOP: 방석 윗면 높이. 앉으면 허벅지가 방석에 얹히고 종아리는 아래로 내려와 발바닥이 바닥에서 약 7cm 뜸
-export const SEAT_TOP = LEG_Y / 2 + 0.01;
+export const SEAT_TOP = SHIN_LEN + 0.01;
+// 앉는 자리(의자 줄 중심 z=0 기준): 엉덩이(몸 중심)가 앉는 곳, 앉는 판의 앞 끝(무릎 뒤에 닿음), 등받이 앞면(등에서 살짝 떨어짐)
+export const SEAT_HIP_Z = 0.15;
+export const SEAT_FRONT_Z = SEAT_HIP_Z - THIGH_LEN + 0.06;
+export const SEAT_BACK_Z = SEAT_HIP_Z + 0.16;
 export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-6.3, 6.3], halfW: 2.9 };
 export const SEAT_DX = [-2.1, -0.7, 0.7, 2.1];
 export const pewZ = (row) => PEW.z0 - row * PEW.dz;
@@ -34,7 +41,7 @@ export const SEATS = [];
 for (let row = 0; row < PEW.rows; row++) {
   PEW.xs.forEach((xr) => {
     SEAT_DX.forEach((dx) => {
-      SEATS.push({ id: SEATS.length, x: xr + dx, z: pewZ(row) + 0.15, ax: xr + dx, az: pewZ(row) - 1.3 });
+      SEATS.push({ id: SEATS.length, x: xr + dx, z: pewZ(row) + SEAT_HIP_Z, ax: xr + dx, az: pewZ(row) - 1.3 });
     });
   });
 }
@@ -56,7 +63,7 @@ const RECTS = [
 ];
 for (let row = 0; row < PEW.rows; row++) {
   PEW.xs.forEach((xr) => {
-    RECTS.push({ x0: xr - PEW.halfW, x1: xr + PEW.halfW, z0: pewZ(row) - 0.4, z1: pewZ(row) + 0.66 });
+    RECTS.push({ x0: xr - PEW.halfW, x1: xr + PEW.halfW, z0: pewZ(row) - 0.4, z1: pewZ(row) + 0.7 });
   });
 }
 const CIRCLES = [

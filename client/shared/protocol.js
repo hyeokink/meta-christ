@@ -18,8 +18,9 @@ export function clampToWorld(v) { // v: { x, z } 를 직접 고쳐서 돌려줌
 }
 export const MAX_SPEED = 4.6;
 
-// GREET(인사)·BOW(감사)는 보내는 쪽이 잠깐 유지했다가 IDLE 로 돌아옵니다. PRAY 는 움직일 때까지 유지.
-export const STATE = { IDLE: 0, WALK: 1, SIT: 2, KNEEL: 3, PRAY: 4, GREET: 5, BOW: 6 };
+// GREET(인사)·BOW(감사)는 보내는 쪽이 잠깐 유지했다가 IDLE 로 돌아옵니다. PRAY·KNEEL_PRAY 는 움직일 때까지 유지.
+// KNEEL_PRAY = 무릎 꿇고 기도 (7). 서버는 상태 번호를 따로 검사하지 않고 그대로 전달합니다.
+export const STATE = { IDLE: 0, WALK: 1, SIT: 2, KNEEL: 3, PRAY: 4, GREET: 5, BOW: 6, KNEEL_PRAY: 7 };
 
 // 아바타 모습(look): 작은 정수 배열. 각 칸이 가질 수 있는 값의 개수. 뜻은 client/looks.js 에서 붙임.
 //  [옷(수녀/사제/수사), 머리색, 머리모양, 피부색, 안경, 옷색, 장신구, 가방]

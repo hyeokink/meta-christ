@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createCathedralMaterials, createOrnamentTexture } from './textures.js';
 import { createRoseWindowTexture } from './glass.js'; // 성경 장면 스테인드글라스 15점 + 장미창
-import { SEATS, PEW, pewZ, SEAT_TOP } from './world.js';
+import { SEATS, PEW, pewZ, SEAT_TOP, SEAT_HIP_Z, SEAT_FRONT_Z, SEAT_BACK_Z } from './world.js';
 import { createCandleOnStick } from './candleParts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -373,32 +373,33 @@ export function createCathedral() {
   addDetailCandle(1.3, altarZ + 0.5, 0.25, altarTopY);
 
   // ───────── 신자석 의자: 모서리를 모두 둥글게 깎은 묵직한 나무 의자 ─────────
-  // 방석 윗면 = SEAT_TOP(world.js). 앉으면 허벅지가 방석에 얹히고 종아리는 앞으로 내려옴 (좌석 위치는 world.js 의 SEATS)
-  // 의자 줄 중심 기준 좌표: 앉는 판 앞 가장자리 z≈-0.03, 등받이 z≈0.38, 그 뒤(z≈0.58)에 뒷줄 사람의 장궤틀
-  // 한 줄의 모양을 한 번만 만들고, 20줄은 인스턴스로 찍어 가볍게 그림
+  // 방석 윗면 = SEAT_TOP(world.js). 앉는 판은 '무릎 뒤 ~ 엉덩이 ~ 등받이 앞면'까지: 앞 끝(SEAT_FRONT_Z)에서 무릎 뒤가 닿고,
+  // 등받이 앞면(SEAT_BACK_Z)은 등과 살짝 떨어져 있음. 한 줄의 모양을 한 번만 만들고 20줄은 인스턴스로 찍어 가볍게 그림.
   const pewW = PEW.halfW * 2;
   const plankTop = SEAT_TOP - 0.06; // 방석 두께 0.06
   const baseH = SEAT_TOP - 0.18; // 밑 받침 높이 = 앉는 판 아랫면
+  const plankD = SEAT_BACK_Z - SEAT_FRONT_Z; // 앉는 판 깊이 (앞 끝 ~ 등받이 앞면)
+  const plankZ = (SEAT_FRONT_Z + SEAT_BACK_Z) / 2;
   const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
   const woodParts = [];
   const darkParts = [];
   const put = (list, g, x, y, z) => { g.translate(x, y, z); list.push(g); };
 
-  put(woodParts, rbox(pewW - 0.3, baseH, 0.3, 0.06), 0, baseH / 2, 0.18); // 묵직한 밑 받침
-  put(woodParts, rbox(pewW, 0.12, 0.36, 0.05), 0, plankTop - 0.06, 0.15); // 앉는 판
+  put(woodParts, rbox(pewW - 0.3, baseH, plankD - 0.08, 0.06), 0, baseH / 2, plankZ + 0.04); // 묵직한 밑 받침
+  put(woodParts, rbox(pewW, 0.12, plankD, 0.05), 0, plankTop - 0.06, plankZ); // 앉는 판
   const backG = rbox(pewW, 0.32, 0.1, 0.045); // 등받이 (살짝 뒤로 기울임)
   backG.rotateX(-0.08);
-  put(darkParts, backG, 0, SEAT_TOP + 0.07, 0.38);
+  put(darkParts, backG, 0, SEAT_TOP + 0.07, SEAT_BACK_Z + 0.05);
   const railG = new THREE.CapsuleGeometry(0.05, pewW, 4, 10); // 등받이 위의 둥근 손잡이 봉
   railG.rotateZ(Math.PI / 2);
-  put(woodParts, railG, 0, SEAT_TOP + 0.25, 0.38);
-  put(woodParts, rbox(pewW - 0.4, 0.14, 0.24, 0.05), 0, 0.07, 0.58); // 장궤틀(뒷줄 사람의 무릎 받침)
+  put(woodParts, railG, 0, SEAT_TOP + 0.25, SEAT_BACK_Z + 0.05);
+  put(woodParts, rbox(pewW - 0.4, 0.14, 0.24, 0.05), 0, 0.07, SEAT_BACK_Z + 0.26); // 장궤틀(뒷줄 사람의 무릎 받침)
   const endH = SEAT_TOP + 0.27;
   [-1, 1].forEach((sd) => { // 양쪽 끝 판 + 둥근 팔걸이
-    put(darkParts, rbox(0.14, endH, 0.58, 0.05), sd * (pewW / 2 + 0.07), endH / 2, 0.15);
-    const cap = new THREE.CapsuleGeometry(0.075, 0.44, 4, 10);
+    put(darkParts, rbox(0.14, endH, 0.6, 0.05), sd * (pewW / 2 + 0.07), endH / 2, plankZ);
+    const cap = new THREE.CapsuleGeometry(0.075, 0.46, 4, 10);
     cap.rotateX(Math.PI / 2);
-    put(darkParts, cap, sd * (pewW / 2 + 0.07), endH, 0.15);
+    put(darkParts, cap, sd * (pewW / 2 + 0.07), endH, plankZ);
   });
 
   const pewCount = PEW.rows * PEW.xs.length;
@@ -420,12 +421,12 @@ export function createCathedral() {
 
   // ───────── 방석 (의자마다 4개, 눌러서 앉기) ─────────
   const cushionMesh = new THREE.InstancedMesh(
-    new RoundedBoxGeometry(1.1, 0.06, 0.32, 2, 0.028),
+    new RoundedBoxGeometry(1.1, 0.06, plankD - 0.04, 2, 0.028),
     new THREE.MeshStandardMaterial({ color: 0x8b1e2b, roughness: 0.8 }),
     SEATS.length
   );
   const cm = new THREE.Matrix4();
-  SEATS.forEach((s, i) => { cm.makeTranslation(s.x, SEAT_TOP - 0.03, s.z); cushionMesh.setMatrixAt(i, cm); });
+  SEATS.forEach((s, i) => { cm.makeTranslation(s.x, SEAT_TOP - 0.03, s.z - SEAT_HIP_Z + plankZ); cushionMesh.setMatrixAt(i, cm); });
   cushionMesh.instanceMatrix.needsUpdate = true;
   group.add(cushionMesh);
 

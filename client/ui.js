@@ -147,15 +147,15 @@ export function createUI(cb) {
   }
   setInterval(renderStatus, 1000);
 
-  // ── 오른쪽 아래: 버튼 하나 → 부채꼴로 펼쳐지는 동작 (안녕·감사·기도) ──
-  const FAN_R = 96;
+  // ── 오른쪽 아래: 버튼 하나 → 부채꼴로 펼쳐지는 동작 (안녕·감사·기도·무릎 기도) ──
+  const FAN_R = 108;
   const emoteBtns = {};
-  const fanDefs = [[STATE.GREET, '안녕', 98], [STATE.BOW, '감사', 135], [STATE.PRAY, '기도', 172]];
-  const fanItems = fanDefs.map(([st, label, deg], i) => {
+  const fanDefs = [[STATE.GREET, '안녕', 92, '인사'], [STATE.BOW, '감사', 122, '감사'], [STATE.PRAY, '기도', 152, '서서 기도'], [STATE.KNEEL_PRAY, '무릎', 182, '무릎 꿇고 기도']];
+  const fanItems = fanDefs.map(([st, label, deg, tip], i) => {
     const rad = (deg * Math.PI) / 180;
     const dx = Math.round(Math.cos(rad) * FAN_R);
     const dy = Math.round(-Math.sin(rad) * FAN_R);
-    const b = h('button', { type: 'button', class: 'fan-item', style: `--dx:${dx}px;--dy:${dy}px;--i:${i}`, tabindex: '-1' }, label);
+    const b = h('button', { type: 'button', class: 'fan-item', style: `--dx:${dx}px;--dy:${dy}px;--i:${i}`, tabindex: '-1', 'aria-label': tip, title: tip }, label);
     b.addEventListener('click', () => { cb.onEmote(st); toggleFan(false); });
     emoteBtns[st] = b;
     return b;

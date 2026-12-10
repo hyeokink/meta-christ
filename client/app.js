@@ -560,7 +560,7 @@ function applyLook(look) {
 function doEmote(st) {
   tapTarget = null;
   cursorGroundTarget = null;
-  if (st === STATE.PRAY && emote === STATE.PRAY) emote = 0; // 기도는 다시 누르면 풂
+  if ((st === STATE.PRAY || st === STATE.KNEEL_PRAY) && emote === st) emote = 0; // 기도·무릎 기도는 다시 누르면 풂
   else {
     emote = st;
     // 안녕: 2초간 손 흔들기 / 감사: 숙였다가 바로 일어남 / 둘 다 이름표 자리에 말풍선을 2초 보임

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { normalizeLook, OUTFITS, HAIR_COLORS, HAIR_STYLES, SKIN_COLORS, ROBE_COLORS, ACCESSORIES, GLASSES } from './looks.js';
 import { FOLD } from './pose.js';
 import { fabricMat, scaleUV } from './fabric.js';
-import { HIP_Y, LEG_Y } from './world.js';
+import { HIP_Y, LEG_Y, THIGH_LEN, SHIN_LEN } from './world.js';
 
 // 수녀·사제·수사 피규어 아바타. 내 아바타(avatar.js)와 다른 사람(avatarLite.js)이 같은 모양을 씁니다.
 //  · 지오메트리는 전부 캐시해서 공유 (userData.shared) → 여러 명이어도 가볍고, 해제(dispose)할 때 건드리지 않음
@@ -13,7 +13,7 @@ import { HIP_Y, LEG_Y } from './world.js';
 
 export const HIP = HIP_Y; // 허리 높이 = 키(머리 꼭대기 약 1.52)의 절반 → 상체(머리~허리) : 하체(허리~발) = 5 : 5
 export { LEG_Y }; // 다리 관절(엉덩이) 높이 (world.js)
-const THIGH = LEG_Y / 2; // 허벅지 길이 (엉덩이 관절 → 무릎). 종아리+신발도 같은 길이
+const THIGH = THIGH_LEN; // 다리 관절(엉덩이) → 무릎 (0.28)
 const SHOULDER_Y = 1.02;
 const HEAD_Y = 1.3;
 const A = 0.2, B = 0.215, C = 0.205; // 머리 반지름 (가로·세로·앞뒤)
@@ -258,7 +258,7 @@ const armForeGeo = (o) => cached(`armF:${o}`, () => {
 // 손: 둥근 장갑 모양 한 덩어리. 소매 끝에서 바로 나와(손목이 거의 안 보임) 두 손이 같은 자리에서 포개지면 한 손처럼 보임
 const handGeo = () => cached('hand', () => sph(0.05, 0.056, 0.046, 12).translate(0, -FORE + 0.005, 0));
 // 다리: 허벅지(엉덩이 관절에서 아래로) + 무릎 관절 + 종아리·신발. 앉으면 무릎이 굽혀짐
-const SHIN = LEG_Y - THIGH; // 무릎 → 발바닥 (0.25)
+const SHIN = SHIN_LEN; // 무릎 → 발바닥 (0.38). 허리 → 무릎도 0.38 이라 둘이 같음
 const thighGeo = () => cached('thigh', () => new THREE.CylinderGeometry(0.062, 0.06, THIGH, 8).translate(0, -THIGH / 2, 0));
 const shinGeo = () => cached('shin', () => mergeGeometries([
   sph(0.06, 0.06, 0.06, 8), // 무릎 관절(이음매가 벌어져 보이지 않게)

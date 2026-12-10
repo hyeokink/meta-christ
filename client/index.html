@@ -39,7 +39,7 @@
             return fetch('./' + f, { method: 'GET', cache: 'no-store' }).then(function (r) { return r.ok ? null : f + ' (' + r.status + ')'; }).catch(function () { return f + ' (연결 실패)'; });
           })).then(function (res) {
             var bad = res.filter(Boolean);
-            show(bad.length ? '서버에 없는 파일:\n  ' + bad.join('\n  ') : '필요한 파일은 모두 있어요. 위의 오류 문구를 알려 주세요.');
+            if (bad.length) show('서버에 없는 파일:\n  ' + bad.join('\n  '));
           });
         }, 5000);
       });

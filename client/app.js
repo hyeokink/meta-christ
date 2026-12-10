@@ -869,6 +869,7 @@ function animate() {
   renderer.render(scene, camera);
 }
 animate();
+window.__booted = true; // index.html 의 시작 실패 진단을 끔 (여기까지 왔으면 정상 시작)
 
 window.addEventListener('resize', () => {
   const portrait = window.innerHeight > window.innerWidth;

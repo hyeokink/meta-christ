@@ -28,14 +28,7 @@ function mapSide(S, d, z) {
   const th = S.t1 + (S.t2 - S.t1) * sstep(TH - 0.07, TH + 0.07, d); // 무릎 근처에서 천의 방향을 부드럽게 바꿈
   const s = Math.sin(th);
   const c = Math.cos(th);
-  // 허벅지가 앞으로 올라가면 앞쪽 천은 납작하게 눌리되, 다리 굵기(허벅지 0.06) + 여유보다 얇아지면 다리·무릎이 천을 뚫고 나옴 → 최소 간격(0.08)을 지킴. (다리 반지름은 figure.js 에서 0.05)
-  // 무릎이 굽은 곳(d ≈ TH)은 무릎뼈가 튀어나오므로 천을 조금 더 띄움
-  let lz = z;
-  if (z > 0) {
-    const bend = Math.min(1, Math.abs(S.t2 - S.t1) / 1.4);
-    const kd = (d - TH) / 0.09;
-    lz = Math.max(z * (1 - 0.55 * S.flat), Math.min(z, 0.08 * S.flat)) + 0.02 * bend * Math.exp(-kd * kd);
-  }
+  const lz = z > 0 ? z * (1 - 0.55 * S.flat) : z; // 허벅지가 앞으로 올라가면 앞쪽 천은 납작하게 눌림
   out.y = cy - lz * s;
   out.z = cz + lz * c;
   out.th = th;
@@ -48,14 +41,14 @@ export function createSkirtRig(geos) {
     const n = pos.count;
     const base = new Float32Array(pos.array);
     const baseN = nor ? new Float32Array(nor.array) : null;
-    const w = new Float32Array(n); // 다리를 따라가는 정도: 다리 관절 6cm 위에서 시작해 2cm 아래에서 완전히 따라감 (천이 서서히 따라가면 중간 천이 허벅지를 가로지름)
+    const w = new Float32Array(n); // 다리를 따라가는 정도 (다리 관절 아래로 내려갈수록 커짐)
     const wl = new Float32Array(n); // 왼다리를 따라가는 비율 (왼쪽 천은 1, 오른쪽 천은 0, 가운데는 반반)
     const d = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const x = base[i * 3];
       const y = base[i * 3 + 1];
       d[i] = PY - y;
-      w[i] = sstep(-0.06, 0.02, d[i]);
+      w[i] = sstep(0, 0.22, d[i]);
       wl[i] = 0.5 - 0.5 * Math.max(-1, Math.min(1, x / 0.12));
     }
     return { pos, nor, base, baseN, w, wl, d, n };

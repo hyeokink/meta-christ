@@ -28,7 +28,14 @@ function mapSide(S, d, z) {
   const th = S.t1 + (S.t2 - S.t1) * sstep(TH - 0.07, TH + 0.07, d); // 무릎 근처에서 천의 방향을 부드럽게 바꿈
   const s = Math.sin(th);
   const c = Math.cos(th);
-  const lz = z > 0 ? z * (1 - 0.55 * S.flat) : z; // 허벅지가 앞으로 올라가면 앞쪽 천은 납작하게 눌림
+  // 허벅지가 앞으로 올라가면 앞쪽 천은 납작하게 눌리되, 다리 굵기(허벅지 0.06) + 여유보다 얇아지면 다리·무릎이 천을 뚫고 나옴 → 최소 간격(0.12)을 지킴.
+  // 무릎이 굽은 곳(d ≈ TH)은 무릎뼈가 튀어나오므로 천을 조금 더 띄움
+  let lz = z;
+  if (z > 0) {
+    const bend = Math.min(1, Math.abs(S.t2 - S.t1) / 1.4);
+    const kd = (d - TH) / 0.16;
+    lz = Math.max(z * (1 - 0.55 * S.flat), Math.min(z, 0.12 * S.flat)) + 0.07 * bend * Math.exp(-kd * kd);
+  }
   out.y = cy - lz * s;
   out.z = cz + lz * c;
   out.th = th;

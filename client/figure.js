@@ -260,10 +260,10 @@ const armForeGeo = (o) => cached(`armF:${o}`, () => {
 const handGeo = () => cached('hand', () => sph(0.05, 0.056, 0.046, 12).translate(0, -FORE + 0.005, 0));
 // 다리: 허벅지(엉덩이 관절에서 아래로) + 무릎 관절 + 종아리·신발. 앉으면 무릎이 굽혀짐
 const SHIN = SHIN_LEN; // 무릎 → 발바닥 (0.38). 허리 → 무릎도 0.38 이라 둘이 같음
-const thighGeo = () => cached('thigh', () => new THREE.CylinderGeometry(0.062, 0.06, THIGH, 8).translate(0, -THIGH / 2, 0));
+const thighGeo = () => cached('thigh', () => new THREE.CylinderGeometry(0.05, 0.048, THIGH, 8).translate(0, -THIGH / 2, 0));
 const shinGeo = () => cached('shin', () => mergeGeometries([
-  sph(0.06, 0.06, 0.06, 8), // 무릎 관절(이음매가 벌어져 보이지 않게)
-  new THREE.CylinderGeometry(0.06, 0.056, SHIN - 0.04, 8).translate(0, -(SHIN - 0.04) / 2, 0),
+  sph(0.05, 0.05, 0.05, 8), // 무릎 관절(이음매가 벌어져 보이지 않게)
+  new THREE.CylinderGeometry(0.05, 0.046, SHIN - 0.04, 8).translate(0, -(SHIN - 0.04) / 2, 0),
 ], false));
 const shoeGeo = () => cached('shoe', () => sph(0.056, 0.042, 0.1, 10).translate(0, -SHIN + 0.04, 0.05));
 const packGeo = () => cached('pack', () => new THREE.BoxGeometry(0.2, 0.26, 0.1).translate(0, 0.86 - HIP, -0.19));

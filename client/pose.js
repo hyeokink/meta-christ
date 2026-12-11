@@ -1,7 +1,7 @@
 // 포즈 공용 모듈.
-// parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftElbow, rightElbow, leftLegPivot, rightLegPivot, leftKnee, rightKnee, robe, eyes, eyeShines }
+// parts: { upper, headGroup, leftArmPivot, rightArmPivot, leftElbow, rightElbow, leftLegPivot, rightLegPivot, leftKnee, rightKnee, rig, eyes, eyeShines }
 //  - upper: 허리에서 숙이는 상체 그룹 (몸통·머리·팔)
-//  - robe: 허리 아래 치마자락(수도복). 앉거나 무릎 꿇으면 짧아짐
+//  - rig: 치마 장치(skirt.js). 다리 각도를 알려 주면 치마가 다리를 따라 움직임
 //  - eyes: 눈 메시 배열 (userData.openY 가 뜬 상태의 세로 크기)
 //  - leftKnee/rightKnee: 무릎 관절. 앉으면 종아리가 아래로, 무릎 꿇으면 종아리가 뒤로 눕도록 굽힘
 import { STATE } from './shared/protocol.js';
@@ -19,15 +19,11 @@ const PRAY = { shoulderX: -0.9, shoulderZ: 0.095, elbowX: -1.474, elbowZ: 0.816,
 const SIT_HIP = -1.5;
 const SIT_KNEE = 1.45;
 const SIT_DY = SEAT_TOP + 0.06 - LEG_Y;
-// 앉았을 때 치마: 밑단이 방석 윗면 바로 아래에 오도록 짧게, 앞뒤로는 좁게(등받이를 뚫지 않게)
-const SIT_SKIRT = (HIP_Y + SIT_DY - (SEAT_TOP - 0.02)) / (HIP_Y - 0.07);
-const SIT_SKIRT_Z = 0.7;
 
 // 무릎 꿇기: 허벅지는 곧게 아래로(엉덩이 관절 0), 무릎을 굽혀 종아리는 바닥에 뒤로 눕힘(무릎 +1.55).
 // 무릎(바닥 위 0.06)이 바닥에 닿도록 몸을 내림: 무릎 높이 = LEG_Y + dy - 허벅지길이 = HIP_Y / 2 + dy
 const KNEEL_KNEE = 1.55;
 const KNEEL_DY = 0.06 - HIP_Y / 2;
-const KNEEL_SKIRT = (HIP_Y + KNEEL_DY - 0.04) / (HIP_Y - 0.07);
 
 export const createPoseState = () => ({ sit: 0, kneel: 0, pray: 0, greet: 0, bow: 0, closed: 0, fold: 1, t: 0 });
 export const resetPose = (ps) => {
@@ -41,6 +37,17 @@ function setEyes(parts, c) {
   const f = 1 - 0.88 * c;
   for (const e of parts.eyes) e.scale.y = e.userData.openY * f;
   if (parts.eyeShines) for (const s of parts.eyeShines) s.visible = c < 0.5;
+}
+
+// 치마 장치에 지금 다리 각도와, 방석·바닥 높이(치마 좌표계, 허리가 0)를 알려 줌
+function updateSkirt(parts, ps, yOff) {
+  if (!parts.rig) return;
+  parts.rig.update({
+    hipL: parts.leftLegPivot.rotation.x, hipR: parts.rightLegPivot.rotation.x,
+    kneeL: parts.leftKnee ? parts.leftKnee.rotation.x : 0, kneeR: parts.rightKnee ? parts.rightKnee.rotation.x : 0,
+    sit: ps ? ps.sit : 0, kneel: ps ? ps.kneel : 0,
+    seatY: SEAT_TOP + 0.012 - yOff - HIP_Y, floorY: 0.012 - yOff - HIP_Y,
+  });
 }
 
 // 정지 상태에서 호출. 반환값은 몸 전체의 높이 보정(y).
@@ -91,45 +98,48 @@ export function updatePose(parts, ps, st, dt) {
   parts.headGroup.rotation.x = ease(parts.headGroup.rotation.x, head, dt);
   parts.upper.rotation.x = ease(parts.upper.rotation.x, waist, dt);
   parts.upper.rotation.z = ease(parts.upper.rotation.z, -0.13 * ps.greet, dt);
-  if (parts.robe) { // 치마자락: 앉으면 방석 높이까지, 무릎 꿇으면 바닥까지 짧아짐
-    const target = 1 - (1 - SIT_SKIRT) * ps.sit - (1 - KNEEL_SKIRT) * ps.kneel;
-    parts.robe.scale.y = ease(parts.robe.scale.y, target, dt);
-    parts.robe.scale.z = ease(parts.robe.scale.z, 1 - (1 - SIT_SKIRT_Z) * ps.sit, dt);
-    parts.robe.rotation.x = ease(parts.robe.rotation.x, 0, dt);
-  }
   setEyes(parts, ps.closed);
 
-  return ps.sit * SIT_DY + ps.kneel * KNEEL_DY; // 앉으면 엉덩이가 방석 위에, 무릎 꿇으면 무릎이 바닥에 닿는 높이
+  const yOff = ps.sit * SIT_DY + ps.kneel * KNEEL_DY; // 앉으면 엉덩이가 방석 위에, 무릎 꿇으면 무릎이 바닥에 닿는 높이
+  updateSkirt(parts, ps, yOff);
+  return yOff;
 }
 
-// 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하). 다리를 벌릴수록 엉덩이가 낮아지므로 그만큼 내림.
-const WALK_DROP = 0.1;
+// 걸을 때 팔은 서 있을 때와 똑같이 손을 모은 채로 둠 (흔들지 않음). 다른 자세에서 걷기 시작해도 금방 이 모습으로 돌아옴
+function foldArms(parts, k = 0.3) {
+  const m = (cur, t) => cur + (t - cur) * k;
+  const L = parts.leftArmPivot;
+  const R = parts.rightArmPivot;
+  L.rotation.x = m(L.rotation.x, FOLD.shoulderX);
+  R.rotation.x = m(R.rotation.x, FOLD.shoulderX);
+  L.rotation.z = m(L.rotation.z, FOLD.shoulderZ);
+  R.rotation.z = m(R.rotation.z, -FOLD.shoulderZ);
+  L.position.z = m(L.position.z, 0);
+  R.position.z = m(R.position.z, 0);
+  if (parts.leftElbow) {
+    parts.leftElbow.rotation.x = m(parts.leftElbow.rotation.x, FOLD.elbowX);
+    parts.rightElbow.rotation.x = m(parts.rightElbow.rotation.x, FOLD.elbowX);
+    parts.leftElbow.rotation.z = m(parts.leftElbow.rotation.z, FOLD.elbowZ);
+    parts.rightElbow.rotation.z = m(parts.rightElbow.rotation.z, -FOLD.elbowZ);
+  }
+}
+
+// 걷는 중 호출. 반환값은 몸 높이 보정(y, 0 이하): 다리를 벌릴수록 엉덩이가 낮아지므로 그만큼 내려 발이 바닥에서 뜨지 않게 함.
+const WALK_SWING = 0.36; // 다리가 앞뒤로 벌어지는 각도(이전 0.72 의 절반)
 export function applyWalk(parts, cycle) {
-  const swing = Math.sin(cycle) * 0.72;
+  const swing = Math.sin(cycle) * WALK_SWING;
   parts.leftLegPivot.rotation.x = swing;
   parts.rightLegPivot.rotation.x = -swing;
   if (parts.leftKnee) { // 뒤로 젖혀지는 다리는 무릎을 살짝 굽힘
     parts.leftKnee.rotation.x = Math.max(0, swing) * 0.9;
     parts.rightKnee.rotation.x = Math.max(0, -swing) * 0.9;
   }
-  parts.leftArmPivot.rotation.x = -swing * 0.85;
-  parts.rightArmPivot.rotation.x = swing * 0.85;
-  parts.leftArmPivot.rotation.z *= 0.7;
-  parts.rightArmPivot.rotation.z *= 0.7;
-  parts.leftArmPivot.position.z *= 0.7;
-  parts.rightArmPivot.position.z *= 0.7;
-  if (parts.leftElbow) {
-    parts.leftElbow.rotation.x *= 0.7; parts.rightElbow.rotation.x *= 0.7;
-    parts.leftElbow.rotation.z *= 0.7; parts.rightElbow.rotation.z *= 0.7;
-  }
+  foldArms(parts);
   parts.headGroup.rotation.x *= 0.7;
   parts.upper.rotation.x *= 0.7;
   parts.upper.rotation.z *= 0.7;
-  if (parts.robe) { // 걸을 때 치마자락이 살짝 출렁
-    parts.robe.scale.y += (1 - parts.robe.scale.y) * 0.3;
-    parts.robe.scale.z += (1 - parts.robe.scale.z) * 0.3;
-    parts.robe.rotation.x = Math.sin(cycle) * 0.04;
-  }
   setEyes(parts, 0);
-  return -(1 - Math.cos(swing)) * WALK_DROP;
+  const yOff = -(1 - Math.cos(swing)) * LEG_Y * 0.9;
+  updateSkirt(parts, null, yOff);
+  return yOff;
 }

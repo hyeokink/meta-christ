@@ -468,8 +468,8 @@ function buildSeatPath(s, fx, fz) {
   const p = [];
   const inCorridor = fz > zc - 3.4 && fz < zc - 0.5; // 앞줄 의자 뒤 ~ 이 줄 의자 앞
   if (!inCorridor) { // 먼저 이 줄 앞 통로로 이동
-    if (Math.abs(fx) <= 3.4) p.push({ x: fx, z: s.az, free: false }); // 가운데 통로를 따라
-    else if (Math.abs(fx) > 11.4) p.push({ x: fx, z: s.az, free: false }); // 옆 통로를 따라
+    if (Math.abs(fx) <= 4.4) p.push({ x: fx, z: s.az, free: false }); // 가운데 통로를 따라
+    else if (Math.abs(fx) > 10.6) p.push({ x: fx, z: s.az, free: false }); // 옆 통로를 따라
     else { p.push({ x: 0, z: fz, free: false }); p.push({ x: 0, z: s.az, free: false }); }
   }
   if (inCorridor && fz > zc - 2.0) { // 이미 의자 바로 앞: 방석 앞까지 옆으로만 이동

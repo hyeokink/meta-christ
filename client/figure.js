@@ -4,6 +4,7 @@ import { normalizeLook, OUTFITS, HAIR_COLORS, HAIR_STYLES, SKIN_COLORS, ROBE_COL
 import { FOLD } from './pose.js';
 import { fabricMat, scaleUV } from './fabric.js';
 import { HIP_Y, LEG_Y, THIGH_LEN, SHIN_LEN } from './world.js';
+import { createSkirtRig } from './skirt.js';
 
 // 수녀·사제·수사 피규어 아바타. 내 아바타(avatar.js)와 다른 사람(avatarLite.js)이 같은 모양을 씁니다.
 //  · 지오메트리는 전부 캐시해서 공유 (userData.shared) → 여러 명이어도 가볍고, 해제(dispose)할 때 건드리지 않음
@@ -377,8 +378,22 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
   const robeG = new THREE.Group();
   robeG.position.set(0, HIP, 0);
   group.add(robeG);
-  add(robeG, skirtGeo(o), robe);
-  addTrim(robeG, 'low');
+  // 치마와 치마에 붙은 장식(단추·묵주)은 다리를 따라 움직이므로 아바타마다 복제해서 씀 (skirt.js)
+  const skirtOwn = skirtGeo(o).clone();
+  skirtOwn.userData = {};
+  const skirtMesh = add(robeG, skirtOwn, robe);
+  skirtMesh.frustumCulled = false; // 앉거나 걸을 때 모양이 원래 범위를 벗어남
+  const rigGeos = [skirtOwn];
+  const lowTrim = trimGeo('low', o, L[5], acc);
+  if (lowTrim.attributes.position) {
+    const own = lowTrim.clone();
+    own.userData = {};
+    const m = add(robeG, own, trim);
+    m.frustumCulled = false;
+    details.push(m);
+    rigGeos.push(own);
+  }
+  const rig = createSkirtRig(rigGeos);
 
   // 다리: 수도복 속에 가려지고, 걸을 때 신발만 치마 밑으로 나옴. 엉덩이 관절(pivot) → 허벅지 / 무릎(knee) → 종아리·신발
   const makeLeg = (x) => {
@@ -468,7 +483,7 @@ export function buildFigure(lookRaw, { shared = true, full = false } = {}) {
     parts: {
       upper, headGroup, robe: robeG,
       leftArmPivot: armL.pivot, rightArmPivot: armR.pivot, leftElbow: armL.elbow, rightElbow: armR.elbow,
-      leftLegPivot, rightLegPivot, leftKnee: legL.knee, rightKnee: legR.knee, eyes, eyeShines,
+      leftLegPivot, rightLegPivot, leftKnee: legL.knee, rightKnee: legR.knee, rig, eyes, eyeShines,
     },
     materials: { skin, robe, hair },
     details,

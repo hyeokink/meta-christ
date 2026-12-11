@@ -87,7 +87,8 @@ export function createLiteAvatar(lookRaw = [], name = '') {
   return new Proxy(av, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^(set|update|apply|on)[A-Z]/.test(k) ? () => {} : undefined)) });
 }
 
-// 이름표(캔버스 텍스처)만 개별 자원이라 직접 해제합니다. 지오메트리/재질은 공유라 해제하지 않습니다.
+// 이름표(캔버스 텍스처)와, 이 아바타 전용으로 복제한 치마 지오메트리는 직접 해제합니다. 공유 지오메트리/재질은 해제하지 않습니다.
 export function disposeLiteAvatar(av) {
   if (av.label) { av.label.material.map.dispose(); av.label.material.dispose(); }
+  av.group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
 }

@@ -393,7 +393,6 @@ export function createCathedral() {
   const railG = new THREE.CapsuleGeometry(0.05, pewW, 4, 10); // 등받이 위의 둥근 손잡이 봉
   railG.rotateZ(Math.PI / 2);
   put(woodParts, railG, 0, SEAT_TOP + 0.25, SEAT_BACK_Z + 0.05);
-  put(woodParts, rbox(pewW - 0.4, 0.14, 0.24, 0.05), 0, 0.07, SEAT_BACK_Z + 0.26); // 장궤틀(뒷줄 사람의 무릎 받침)
   const endH = SEAT_TOP + 0.27;
   [-1, 1].forEach((sd) => { // 양쪽 끝 판 + 둥근 팔걸이
     put(darkParts, rbox(0.14, endH, 0.6, 0.05), sd * (pewW / 2 + 0.07), endH / 2, plankZ);

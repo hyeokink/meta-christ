@@ -31,7 +31,7 @@ export const SEAT_TOP = SHIN_LEN + 0.01;
 export const SEAT_HIP_Z = 0.15;
 export const SEAT_FRONT_Z = SEAT_HIP_Z - THIGH_LEN + 0.06;
 export const SEAT_BACK_Z = SEAT_HIP_Z + 0.16;
-export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-6.3, 6.3], halfW: 2.9 };
+export const PEW = { rows: 10, z0: 24, dz: 4.4, xs: [-7.4, 7.4], halfW: 2.9 };
 export const SEAT_DX = [-2.1, -0.7, 0.7, 2.1];
 export const pewZ = (row) => PEW.z0 - row * PEW.dz;
 export const seatRow = (id) => Math.floor(id / (PEW.xs.length * SEAT_DX.length));
@@ -63,7 +63,7 @@ const RECTS = [
 ];
 for (let row = 0; row < PEW.rows; row++) {
   PEW.xs.forEach((xr) => {
-    RECTS.push({ x0: xr - PEW.halfW, x1: xr + PEW.halfW, z0: pewZ(row) - 0.4, z1: pewZ(row) + 0.7 });
+    RECTS.push({ x0: xr - PEW.halfW, x1: xr + PEW.halfW, z0: pewZ(row) - 0.4, z1: pewZ(row) + 0.5 });
   });
 }
 const CIRCLES = [
